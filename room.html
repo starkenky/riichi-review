@@ -52,7 +52,7 @@
 
     <div class="room-panel subtle server-panel">
       <h3>連線伺服器</h3>
-      <p class="room-fine">即時四人對局需要後端。本機／區網測試：在這個資料夾執行 <code>node server.js</code>，再開 <code>http://localhost:8787/room.html</code>。若你用的是 GitHub Pages 上的靜態版本，請部署 <code>server.js</code> 後，在此設定它的 API URL（例如 <code>https://your-server.example</code>）。</p>
+      <p class="room-fine">即時四人對局需要共用後端。最方便是不用長開電腦：把 repo 部署到 Cloudflare Workers（<code>wrangler.toml</code>／<code>cloudflare/worker.js</code>，免費 plan 可用），再把它的 <code>https://…workers.dev</code> 填在下面。也可以用傳統 <code>node server.js</code> 在本機／區網運行，或部署到其他 Node hosting。</p>
       <div class="api-row">
         <input id="apiBaseInput" type="text" placeholder="https://your-server.example" spellcheck="false">
         <button class="room-btn" id="btnSaveApi" type="button">套用</button>

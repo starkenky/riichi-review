@@ -5,7 +5,7 @@
 有兩種用法：
 
 1. **離線復盤／賽後計分**（`index.html`）：純前端、離線優先、沒有後端、沒有帳戶；牌譜只存在瀏覽器 `localStorage`。除了四家手牌全公開的賽後復盤，也可以按「記錄新對局」或「記錄／改局」，像計分機「對局詳情 → 各局記錄」逐局輸入和了／流局／錯和、莊家、本場、供託、立直者及番符，即時重算支付及名次。
-2. **四人連線完整牌譜記錄室**（`room.html` + `server.js`）：四位玩家用同一房號加入、各自選東南西北座位，逐巡由本人記錄摸牌、捨牌、立直、碰／上／槓、榮和／自摸；系統即時按計分機規則結算，對局完結後所有人可查看完整牌譜。**這部分需要一個 Node 後端**（`server.js`，零第三方依賴）。後端只保存房間及對局事件；靜態畫面仍在 GitHub Pages。
+2. **四人連線完整牌譜記錄室**（`room.html` + 後端）：四位玩家用同一房號加入、各自選東南西北座位，逐巡由本人記錄摸牌、捨牌、立直、碰／上／槓、榮和／自摸；系統即時按計分機規則結算，對局完結後所有人可查看完整牌譜。**這部分需要共用後端**：免費的 Cloudflare Workers + Durable Objects 版（免長開電腦）或傳統 `server.js`（零第三方依賴；可本機／自架）。靜態畫面仍在 GitHub Pages。
 
 - Live：https://starkenky.github.io/riichi-review/
 - Repo：https://github.com/starkenky/riichi-review
@@ -37,7 +37,7 @@
   - 可貼上自訂 JSON 或讀取 `.json`；會逐事件驗證摸牌／捨牌次序、手牌數量及鳴牌來源。
   - 匯入的牌譜自動保存。
 - **安裝**：manifest + service worker，靜態 HTTPS 可加到主畫面並離線使用。
-- **四人連線完整牌譜記錄室**（`room.html`；需要 `server.js`）：
+- **四人連線完整牌譜記錄室**（`room.html`；需要 Cloudflare Worker 或 `server.js` 後端）：
   - 大廳：房號邀請、四位玩家各自入座、房主設定東風／東南戰、起點、返點、馬、切上滿貫、數え役滿、負分即結束。
   - 配牌：每人只在自己的裝置輸入自己的 13 張手牌；房主或莊家設定本局寶牌指示牌。其他玩家看不到別家暗牌。
   - 逐巡記錄：莊家先摸牌、捨牌，之後東→南→西→北；未輪到的人不可摸打。合資格玩家可在別家捨牌後碰／上／槓／榮和；立直只可在自己摸打回合宣告；自摸只可在自己摸牌後。伺服器驗證每個動作的玩家及牌照。
@@ -65,6 +65,29 @@ http://localhost:8787/room.html
 - 同一 Wi-Fi 的其他裝置用 `http://你的電腦區網IP:8787/room.html`；Windows 防火牆要放行該埠。
 - 房主在大廳按「複製邀請連結」把 `?room=CODE` 傳給朋友；朋友開啟後輸入名稱加入，再各自選座位。四人入座後房主才可按「開始對局」。
 - 也可以把 `server.js` 放到任何 Node hosting（Render、Railway、VPS 等）。若靜態頁在 GitHub Pages，到首頁「連線伺服器」輸入已部署的 `https://...` API URL，或用 `room.html?api=https://...`。HTTPS 靜態頁呼叫 HTTP API 會被瀏覽器阻止，正式部署要用 HTTPS。
+
+### 免費雲端：Cloudflare Workers + Durable Objects（推薦；不用長開電腦）
+
+Repo 已包含雲端版：`cloudflare/worker.js` + `wrangler.toml`。每個房號對應一個 Durable Object `RoomDO`，房狀態保存在 Durable Object storage；`/api/ws` WebSocket 會即時推送房間畫面（`room.js` 見到 `view.ws:true` 就自動改用 WebSocket，唔會再每 450ms 輪詢；舊 Node server 沒有 `ws` 這欄，會自動 fallback 輪詢）。
+
+需要一個免費 Cloudflare 帳戶。在 repo 根目錄執行：
+
+```powershell
+npx wrangler login
+npx wrangler deploy
+```
+
+部署成功後 Wrangler 會顯示類似 `https://riichi-review-room.<你的子網域>.workers.dev`。到 GitHub Pages 的 `room.html` 首頁「連線伺服器」填這個 URL，按「套用」；或者直接開：
+
+```
+https://starkenky.github.io/riichi-review/room.html?api=https%3A%2F%2Friichi-review-room.<你的子網域>.workers.dev
+```
+
+- `wrangler.toml` 用 SQLite-backed Durable Object（`new_sqlite_classes`；Workers Free plan 需要），不需 `npm install` 也可以，`npx wrangler` 會下載 CLI。
+- 免費 plan 有每日 request／Durable Object 配額；本版對局期間改用 WebSocket 推送，正常四人局用量很低。額度以 Cloudflare 最新條款為準。
+- Worker 的房狀態保存在 Durable Object storage，**重啟／重新 deploy Worker 都唔會唔見房**（已用 `wrangler dev --persist-to` 重啟實測）；長開電腦、手機鎖屏都唔影響。
+- 沒登入 Cloudflare 時 Wrangler 可能提供 `--temporary` 臨時帳戶，幾十分鐘內要用它印出的 claim URL 認領，否則過期；正式使用請執行 `wrangler login`。
+- 仍然可用本機/自架 `server.js` 或 Render（免費 plan 會休眠）；Cloudflare 版最接近「隨時隨地四人連線」。
 
 ### 對局中
 
@@ -223,9 +246,11 @@ python -m http.server 8080
 - `room.html`、`room.css`、`room.js` — 四人連線大廳、即時摸打、賽後完整牌譜
 - `table-engine.js` — 四人對局狀態機（輪次驗證、鳴牌、立直、槓、和了結算、莊家／本場／供託、事件重播）
 - `server.js` — 零第三方依賴 Node HTTP API + 靜態檔案伺服器（`node server.js`）
+- `cloudflare/worker.js`、`wrangler.toml` — Cloudflare Workers + Durable Objects 版（WebSocket 推送、DO storage 持久化）
 - `tests/table-engine.test.js` — 對局狀態機 Node 測試（`npm test`）
-- `package.json` — 啟動／測試指令
-- `sw.js`、`manifest.webmanifest`、`icon.svg` — 離線／安裝（快取 v3；`/api/*` 不會被離線快取）
+- `package.json` — 啟動／測試／Cloudflare 部署指令（`npm run cf:deploy`）
+- `.gitignore` — 忽略 `.wrangler/`、`node_modules/` 等本機狀態
+- `sw.js`、`manifest.webmanifest`、`icon.svg` — 離線／安裝（快取 v4；`/api/*` 不會被離線快取）
 - `README.md`
 
 ## 界線與下一步
@@ -237,10 +262,10 @@ python -m http.server 8080
 未包括：
 
 - 公開帳戶、密碼、付費／公開聯賽系統（目前房間適合朋友私人局；以 `clientId` 綁定座位，沒有登入）
-- 自訂網域及自動雲端部署（`server.js` 可部署在 Node hosting，但需要你提供 hosting）
+- 已代為登入及部署 Cloudflare 帳戶（程式及 `wrangler.toml` 已備；`npx wrangler deploy` 需要你在自己電腦／瀏覽器授權 Cloudflare）
 - 跨裝置自動同步（請用「匯出全部」JSON 備份手動傳送）
 - 自動從 Tenhou／雀魂牌譜網址下載
 - 完整役種與符數的自動判定（番、符由使用者輸入；本 App 只按輸入結算）
 - 真正的全球放銃率模型
 
-本 App 已發佈在獨立的 `riichi-review` GitHub repository；它與原本的計分 App 仍是獨立 repo；線下自己的資料用 localStorage key `riichi-review-room-v1`。計分機匯入只是唯讀同網域的 `riichi-score-app-v1`（或讀取匯出的 JSON），不會改動計分機資料。Service Worker cache 版本為 `riichi-review-v3`。
+本 App 已發佈在獨立的 `riichi-review` GitHub repository；它與原本的計分 App 仍是獨立 repo；線下自己的資料用 localStorage key `riichi-review-room-v1`。計分機匯入只是唯讀同網域的 `riichi-score-app-v1`（或讀取匯出的 JSON），不會改動計分機資料。Service Worker cache 版本為 `riichi-review-v4`。

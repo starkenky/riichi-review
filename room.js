@@ -40,7 +40,7 @@
   } catch(e){ CLIENT_ID = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12); }
   var S = {
     view: null, code: null, busy: false, lastHash: '', pollTimer: null, pollBusy: false,
-    review: null, toastTimer: null, modalSeq: 0
+    review: null, toastTimer: null, modalSeq: 0, ws: null, wsRetry: null
   };
   var modalCancel = null;
 
@@ -252,14 +252,73 @@
     var hash = JSON.stringify(copy);
     if (!force && hash === S.lastHash) return;
     S.lastHash = hash;
-    if (v.status === 'ended'){ clearTimeout(S.pollTimer); S.pollTimer = null; }
+    if (v.status === 'ended'){
+      clearTimeout(S.pollTimer); S.pollTimer = null;
+      disconnectSocket();
+    } else if (v.ws && !S.ws){
+      connectSocket();
+    }
     renderAll(v);
+  }
+  function disconnectSocket(){
+    if (S.wsRetry){ clearTimeout(S.wsRetry); S.wsRetry = null; }
+    var ws = S.ws;
+    S.ws = null;
+    if (ws){
+      ws.onclose = null; ws.onmessage = null; ws.onerror = null; ws.onopen = null;
+      try { ws.close(); } catch(e){}
+    }
+  }
+  function wsUrlFor(){
+    var u;
+    try {
+      u = new URL(API_BASE || location.origin, location.href);
+      if (API_BASE && API_BASE.charAt(0) !== '/') u = new URL(API_BASE);
+    } catch(e){ return null; }
+    u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
+    u.pathname = u.pathname.replace(/\/+$/, '') + '/api/ws';
+    u.search = '?code=' + encodeURIComponent(S.code || '') + '&clientId=' + encodeURIComponent(CLIENT_ID);
+    return u.toString();
+  }
+  function connectSocket(){
+    if (!S.code || !('WebSocket' in window) || S.ws) return;
+    var url = wsUrlFor();
+    if (!url) return;
+    var ws;
+    try { ws = new WebSocket(url); }
+    catch(e){ schedulePoll(); return; }
+    S.ws = ws;
+    ws.onopen = function(){
+      if (S.ws !== ws) return;
+      clearTimeout(S.pollTimer); S.pollTimer = null;
+      notice('');
+    };
+    ws.onmessage = function(ev){
+      if (S.ws !== ws) return;
+      var msg;
+      try { msg = JSON.parse(ev.data); } catch(e){ return; }
+      if (msg && msg.type === 'view' && msg.view) applyView(msg.view, false);
+      else if (msg && msg.code) applyView(msg, false);
+    };
+    ws.onerror = function(){ try { ws.close(); } catch(e){} };
+    ws.onclose = function(){
+      if (S.ws !== ws) return;
+      S.ws = null;
+      if (!S.view || S.view.status === 'ended') return;
+      schedulePoll();
+      if (S.wsRetry) clearTimeout(S.wsRetry);
+      S.wsRetry = setTimeout(function(){
+        S.wsRetry = null;
+        if (S.view && S.view.ws && S.view.status !== 'ended' && !S.ws) connectSocket();
+      }, 1500);
+    };
   }
   function schedulePoll(){
     clearTimeout(S.pollTimer);
     S.pollTimer = null;
     if (!S.code) return;
     if (S.view && S.view.status === 'ended') return;
+    if (S.ws && S.ws.readyState === 1) return;
     S.pollTimer = setTimeout(pollOnce, 450);
   }
   async function pollOnce(){
@@ -847,7 +906,7 @@
     $('#reviewContent').addEventListener('change', handleReviewChange);
     $('#modal').addEventListener('click', function(e){ if (e.target === this) closeModalFromOutside(); });
     document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && modalCancel) closeModalFromOutside(); });
-    window.addEventListener('beforeunload', function(){ /* no-op */ });
+    window.addEventListener('beforeunload', function(){ disconnectSocket(); });
     var room = qs.get('room');
     var savedName = '';
     try { savedName = localStorage.getItem(LS_NAME) || ''; } catch(e){}
