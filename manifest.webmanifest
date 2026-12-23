@@ -1,0 +1,15 @@
+{
+  "name": "牌譜復盤室 · Riichi Review Room",
+  "short_name": "復盤室",
+  "description": "立直麻雀賽後復盤：四家手牌公開、逐巡捨牌及鳴牌檢討。",
+  "lang": "zh-Hant",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0a151d",
+  "theme_color": "#0d1b24",
+  "icons": [
+    {"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+  ]
+}

@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d1b24">
+  <meta name="description" content="立直麻雀賽後復盤室：四家手牌公開、逐巡捨牌與鳴牌檢討、資訊集分析。">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <title>牌譜復盤室 · Riichi Review Room</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">檢</div>
+    <div>
+      <h1>牌譜復盤室</h1>
+      <p>Riichi Review Room · 賽後檢討</p>
+    </div>
+  </div>
+  <nav class="nav" id="mainNav" aria-label="主導覽">
+    <button type="button" data-view="library" class="active">牌譜庫</button>
+    <button type="button" data-view="review">復盤</button>
+    <button type="button" data-view="import">匯入</button>
+    <button type="button" data-view="help">說明</button>
+  </nav>
+</header>
+
+<main id="app">
+  <section class="view active" id="view-library">
+    <div class="hero">
+      <div>
+        <span class="eyebrow">POST-GAME STUDY</span>
+        <h2>把每一局的選擇，攤開來看。</h2>
+        <p>四家手牌在賽後全公開。逐巡還原當時手牌與牌河，對比捨牌效率、有效牌與立直壓力；復盤不靠猜，也不偷看當時看不到的牌。</p>
+      </div>
+      <div class="hero-actions">
+        <button class="btn primary" id="btnLoadSample" type="button">載入範例牌譜</button>
+        <button class="btn" id="btnGoImport" type="button">匯入／新增 JSON</button>
+        <button class="btn ghost" id="btnExportLibrary" type="button">匯出全部</button>
+      </div>
+    </div>
+
+    <div class="section-heading">
+      <div>
+        <span class="eyebrow">YOUR RECORDS</span>
+        <h3>牌譜庫</h3>
+      </div>
+      <span class="muted" id="libraryMeta"></span>
+    </div>
+    <div id="libraryList" class="library-grid"></div>
+    <div id="libraryEmpty" class="empty" hidden>牌譜庫目前是空的。<br>可按「載入範例牌譜」或到「匯入」貼上你的牌譜 JSON。</div>
+    <p class="footnote">所有牌譜只保存在此瀏覽器的 localStorage；沒有上傳、沒有帳戶、沒有遙距 AI 呼叫。</p>
+  </section>
+
+  <section class="view" id="view-review">
+    <div id="reviewEmpty" class="empty">尚未選擇牌譜。<br>先到「牌譜庫」選一場對局。</div>
+    <div id="reviewContent" hidden>
+      <div class="review-top">
+        <button class="btn ghost small" id="btnBackLibrary" type="button">← 返回牌譜庫</button>
+        <div class="review-title-wrap">
+          <span class="eyebrow">GAME REVIEW</span>
+          <h2 id="reviewTitle"></h2>
+          <p id="reviewMeta" class="muted"></p>
+        </div>
+        <div class="review-total" id="reviewTotals"></div>
+      </div>
+      <div class="seg hand-tabs" id="handTabs" aria-label="選擇局數"></div>
+      <div id="reviewBody"></div>
+    </div>
+  </section>
+
+  <section class="view" id="view-import">
+    <div class="section-heading">
+      <div>
+        <span class="eyebrow">IMPORT / EXPORT</span>
+        <h3>匯入牌譜 JSON</h3>
+      </div>
+    </div>
+    <div class="import-layout">
+      <div class="panel">
+        <label class="field-label" for="importText">牌譜 JSON</label>
+        <textarea id="importText" spellcheck="false" placeholder="貼上一場牌譜，或整份牌譜庫 JSON"></textarea>
+        <div class="action-row">
+          <button class="btn primary" id="btnImportApply" type="button">驗證並加入</button>
+          <button class="btn" id="btnImportSample" type="button">填入範例 JSON</button>
+          <button class="btn ghost" id="btnImportFile" type="button">讀取 .json 檔</button>
+          <input id="importFile" type="file" accept=".json,application/json" hidden>
+        </div>
+        <p class="message" id="importMessage"></p>
+      </div>
+      <aside class="panel soft">
+        <h4>最快的方法</h4>
+        <p>1. 先按「填入範例 JSON」看一份完整牌譜的形狀。</p>
+        <p>2. 把 <code>players</code>、每局的 <code>initialHands</code> 和 <code>events</code> 換成你的資料。</p>
+        <p>3. 貼上後按「驗證並加入」；若有摸牌次序、手牌不足或鳴牌來源不符，系統會指岀事件位置。</p>
+        <p class="fine">目前接受自訂 Review JSON；不是 Tenhou / 雀魂原生牌譜格式。完整欄位說明見「說明」。</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="view" id="view-help">
+    <div class="section-heading">
+      <div>
+        <span class="eyebrow">READ ME</span>
+        <h3>這個復盤室怎麼看</h3>
+      </div>
+    </div>
+    <div class="help-grid">
+      <article class="panel help-card">
+        <h4>1. 賽後全公開，但分析不偷看</h4>
+        <p>每一局結束後，四家手牌、河、副露及寶牌全部公開，讓你看到真實結果。但每一手的效率與危險度評分，只使用<strong>當事人當時可見的資訊</strong>：自己的手牌、公開牌河、副露、寶牌指示牌、立直狀況及場況。</p>
+        <p>所以「最佳」是資訊集下的建議，不是用對手暗牌開圖而得的結果；也不能知道玩家當時真正的心裡原因。</p>
+      </article>
+      <article class="panel help-card">
+        <h4>2. 分析方法</h4>
+        <ul>
+          <li><strong>向聽</strong>：一般形、七對子、國士無雙取最低。</li>
+          <li><strong>有效牌</strong>：打一張後，能令向聽下降的未見牌；枚數以自己手牌＋公開資料計算。</li>
+          <li><strong>危險度</strong>：立直者現物、字牌、么九、中張、筋牌等啟發式；不是職業 AI 的準確放銃率。</li>
+          <li><strong>效率首選</strong>：先最低向聽，再最高有效牌；<strong>安全首選</strong>：先最低危險度。</li>
+          <li><strong>鳴牌</strong>：比較鳴牌前後的向聽與有效牌，並提醒副露失去門清。</li>
+        </ul>
+      </article>
+      <article class="panel help-card">
+        <h4>3. 牌譜 JSON 格式</h4>
+        <p>畫面最直接的是「匯入」頁的範例。最小格式：</p>
+<pre>{
+  "players": ["玩家A","玩家B","玩家C","玩家D"],
+  "hands": [{
+    "label": "東1局", "dealer": 0,
+    "doraIndicators": ["3p"],
+    "initialHands": [
+      "1m 1m 2m 3m...", "2m 3m...", "...", "..."
+    ],
+    "events": [
+      {"type":"draw","player":0,"tile":"9m"},
+      {"type":"discard","player":0,"tile":"9m","tsumogiri":true},
+      {"type":"call","player":2,"call":"pon","from":0,"tiles":["4p","4p"]},
+      {"type":"riichi","player":1},
+      {"type":"win","player":0,"from":null,"tile":"6s"}
+    ]
+  }]
+}</pre>
+        <p class="fine">牌：1m–9m／1p–9p／1s–9s／E=東、S=南、W=西、N=北、P=白、F=發、C=中；0m/0p/0s 亦接受並正規化為五。亦可以 compact 寫法例如 <code>123m456p789s12345z</code>。初始手牌每家 13 張，莊家第一張用 draw 事件；每局可以沒有 win（未和牌牌譜）。</p>
+      </article>
+      <article class="panel help-card">
+        <h4>4. 目前界線</h4>
+        <p>這是一個<strong>離線賽後檢討 MVP</strong>，不是即時四人連線房間，也不是完整計分／役種計算器。它專注於：</p>
+        <ul>
+          <li>已完成的四家牌譜重播</li>
+          <li>逐巡捨牌／鳴牌檢討</li>
+          <li>本地規則引擎的客觀指標及可解釋原因</li>
+          <li>JSON 匯入、匯出、localStorage 保存</li>
+        </ul>
+        <p>「AI」這裡指本地分析引擎，不是大型語言模型或大數據訓練模型；如需更強建議，可之後把本格式接去引擎或模型。</p>
+      </article>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">牌譜復盤室 · 獨立於計分 App · 本地離線</footer>
+<script src="engine.js"></script>
+<script src="sample.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
