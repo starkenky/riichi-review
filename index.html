@@ -33,10 +33,11 @@
       <div>
         <span class="eyebrow">POST-GAME STUDY</span>
         <h2>把每一局的選擇，攤開來看。</h2>
-        <p>四家手牌在賽後全公開。逐巡還原當時手牌與牌河，對比捨牌效率、有效牌與立直壓力；復盤不靠猜，也不偷看當時看不到的牌。也可以像計分機一樣逐局記錄和了／流局／錯和，即時重算點數——全部留在本機，沒有後端。</p>
+        <p>四家手牌在賽後全公開。逐巡還原當時手牌與牌河，對比捨牌效率、有效牌與立直壓力；復盤不靠猜，也不偷看當時看不到的牌。也可以像計分機一樣逐局記錄和了／流局／錯和，即時重算點數——全部留在本機，沒有後端。想由四位玩家即時入座、逐巡記錄完整牌譜，請按「四人連線記錄」。</p>
       </div>
       <div class="hero-actions">
-        <button class="btn primary" id="btnNewRecord" type="button">記錄新對局</button>
+        <a class="btn primary" href="room.html">四人連線記錄 →</a>
+        <button class="btn" id="btnNewRecord" type="button">記錄新對局</button>
         <button class="btn" id="btnLoadSample" type="button">載入範例牌譜</button>
         <button class="btn" id="btnGoImport" type="button">匯入／新增 JSON</button>
         <button class="btn ghost" id="btnExportLibrary" type="button">匯出全部</button>
@@ -181,7 +182,7 @@
       </article>
       <article class="panel help-card">
         <h4>4. 目前界線</h4>
-        <p>這是一個<strong>離線賽後檢討 MVP</strong>，不是即時四人連線房間，也不是完整計分／役種計算器。它專注於：</p>
+        <p>這一頁是<strong>離線賽後檢討及計分</strong>；即時四人入座、逐巡記錄的「四人連線記錄室」在另一頁（需要 <code>server.js</code> 後端）。這裡專注於：</p>
         <ul>
           <li>已完成的四家牌譜重播</li>
           <li>逐巡捨牌／鳴牌檢討</li>
@@ -193,8 +194,14 @@
       <article class="panel help-card">
         <h4>5. 每局記錄／改局（不用後端）</h4>
         <p>在牌譜庫按「記錄／改局」，或按「記錄新對局」建立只有結果的對局。按「新增一局」選和了／流局／錯和，填莊家、本場、供託、立直者及番符；儲存後會即時重算該局及之後的點數。每局的支付、本局後點數和名次，就像計分機的「對局詳情 → 各局記錄」。</p>
-        <p><strong>沒有後端。</strong>記錄、結算及匯入的牌譜全部只存在這個瀏覽器的 localStorage；你可以匯出 JSON 備份再傳給另一部裝置。只有「即時多人共享同一個房間」才需要伺服器，本 App 不做那種事。</p>
+        <p><strong>以上離線記錄、結算及匯入沒有後端。</strong>牌譜只存在這個瀏覽器的 localStorage；你可以匯出 JSON 備份傳給另一部裝置。只有即時四人共享同一房間才需要伺服器；該模式在另一頁的「四人連線記錄室」，由 <code>server.js</code> 提供。</p>
         <p class="fine"><code>riichiSticks</code> 是本局開始時桌上的供託；<code>settlement.riichiPlayers</code> 是本局宣告立直的人（各扣 1,000 點，和牌者全取供託；流局保留；錯和只退還本局的立直棒）。接受 <code>win</code>／<code>draw</code>／<code>chombo</code> 的 <code>settlement</code> 記錄，沒有 <code>initialHands</code> 也可以只記分。</p>
+      </article>
+      <article class="panel help-card">
+        <h4>6. 四人連線完整牌譜</h4>
+        <p>按頁頂的「四人連線記錄」進入 <code>room.html</code>：四人用同一房號加入、各自選東／南／西／北座位，房主按計分機的規則設定東風／東南戰、起點、返點、馬、切上滿貫、數え役滿、負分即結束。</p>
+        <p>每局先輸入自己的 13 張配牌，房主或莊家設定寶牌指示牌。對局由莊家開始按東→南→西→北摸牌、捨牌；未輪到的人不能摸打，但可在別家捨牌後由合資格者碰／上／槓／榮和。只有和牌者本人可記錄自己的榮和或自摸，以及番數、符數、役滿倍數；立直和牌要輸入裡寶牌指示牌。槓牌會要求記錄新翻出的寶牌指示牌。</p>
+        <p>對局完結後，四人可看同一份完整牌譜：左上角是本局（東1局…）、本場、供託；右上角是本局寶牌、槓寶牌及（只在立直和牌時）裡寶牌。四家按東→南→西→北由上至下，名字下方是牌河，旁邊是手牌、副露及逐次摸打紀錄，可用「第幾巡」選擇器及箭嘴跳去任何一巡。所有牌面都是向量麻將牌圖標（FluffyStuff CC0 牌面）。</p>
       </article>
     </div>
   </section>
@@ -230,6 +237,7 @@
 
 <footer class="footer">牌譜復盤室 · 本地離線 · 沒有後端</footer>
 <script src="engine.js"></script>
+<script src="tiles.js"></script>
 <script src="sample.js"></script>
 <script src="app.js"></script>
 </body>

@@ -80,6 +80,9 @@
 
   function tileHtml(t, extra){
     var cls = t < 27 ? ['m','p','s'][Math.floor(t/9)] : 'h';
+    if (window.MahjongTiles){
+      return window.MahjongTiles.html(t, 'tile ' + cls + (extra ? ' ' + extra : ''), E.tileDisplay(t));
+    }
     return '<span class="tile ' + cls + (extra ? ' ' + extra : '') + '">' + esc(E.tileDisplay(t)) + '</span>';
   }
   function tilesHtml(list, extra, mini){

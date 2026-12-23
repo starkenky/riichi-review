@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d1b24">
+  <meta name="description" content="立直麻雀四人連線牌譜記錄室：入座、逐巡摸打、鳴牌、立直、和了，賽後以東南西北查看完整牌譜、牌河、寶牌及巡數。">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <title>四人連線牌譜記錄室 · Riichi Review Room</title>
+  <link rel="stylesheet" href="room.css">
+</head>
+<body class="room-body">
+<header class="room-header">
+  <a class="room-back" href="./">← 牌譜復盤室</a>
+  <div class="room-brand">
+    <span class="room-mark">牌</span>
+    <div><strong>四人連線牌譜記錄室</strong><small>立直麻雀 · 逐巡記錄 · 賽後牌譜</small></div>
+  </div>
+  <div class="room-head-meta"><span id="headRoom"></span><span id="headYou"></span></div>
+</header>
+
+<main class="room-main">
+  <div id="apiNotice" class="room-notice" hidden></div>
+
+  <section id="screenHome" class="room-screen">
+    <div class="home-hero">
+      <span class="eyebrow">LIVE GAME RECORDER</span>
+      <h1>四個人，一檯牌，<br>一份完整牌譜。</h1>
+      <p>大廳各自選東南西北座位，四位到齊才開始。輪到你才可以摸牌、捨牌；立直、碰／上、槓、榮和由合資格的玩家操作。和牌者親自記錄番數、符數、出銃者，系統即時按計分機規則結算。</p>
+      <p>對局完結後，所有人可翻看四家手牌、牌河、摸打記錄、寶牌與裡寶牌，並用「第幾巡」跳去任何一巡。</p>
+    </div>
+
+    <div class="home-grid">
+      <div class="room-panel">
+        <span class="eyebrow">CREATE</span>
+        <h2>建立新對局</h2>
+        <label class="room-field">你的名稱
+          <input id="homeName" type="text" maxlength="24" placeholder="玩家名稱" autocomplete="nickname">
+        </label>
+        <button class="room-btn primary big" id="btnCreate" type="button">建立房間</button>
+      </div>
+      <div class="room-panel">
+        <span class="eyebrow">JOIN</span>
+        <h2>加入對局</h2>
+        <label class="room-field">房號
+          <input id="joinCode" type="text" maxlength="6" placeholder="例如 ABC234" autocomplete="off" spellcheck="false" style="text-transform:uppercase">
+        </label>
+        <button class="room-btn primary big" id="btnJoin" type="button">加入房間</button>
+      </div>
+    </div>
+
+    <div class="room-panel subtle server-panel">
+      <h3>連線伺服器</h3>
+      <p class="room-fine">即時四人對局需要後端。本機／區網測試：在這個資料夾執行 <code>node server.js</code>，再開 <code>http://localhost:8787/room.html</code>。若你用的是 GitHub Pages 上的靜態版本，請部署 <code>server.js</code> 後，在此設定它的 API URL（例如 <code>https://your-server.example</code>）。</p>
+      <div class="api-row">
+        <input id="apiBaseInput" type="text" placeholder="https://your-server.example" spellcheck="false">
+        <button class="room-btn" id="btnSaveApi" type="button">套用</button>
+      </div>
+      <p id="apiStatus" class="room-fine"></p>
+    </div>
+
+    <div class="room-panel subtle">
+      <h3>完整對局記錄的流程</h3>
+      <ol class="flow-list">
+        <li>四位玩家各自加入同一房號，在東／南／西／北四個位置選一個。</li>
+        <li>房主設定東風／東南戰、起點、返點、馬、切上滿貫、數え役滿、負分即結束。四人到齊後開始。</li>
+        <li>每人輸入自己的 13 張配牌；房主或莊家設定本局寶牌指示牌。</li>
+        <li>由莊家開始摸牌、捨牌，之後按東→南→西→北。其他人可在人家捨牌後碰／上／槓或榮和；只有當事人可記錄自己的動作。</li>
+        <li>每局和牌者輸入番數、符數、役滿倍數（及立直時的裡寶牌），系統依計分機相同規則結算、連莊／過莊及本場。</li>
+        <li>對局完結，所有人可查看賽後牌譜：東→南→西→北四家由上至下，手牌、摸打、牌河、本局／槓／裡寶牌及「第幾巡」。</li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="screenLobby" class="room-screen" hidden><div id="lobbyContent"></div></section>
+  <section id="screenTable" class="room-screen" hidden><div id="tableContent"></div></section>
+  <section id="screenReview" class="room-screen" hidden><div id="reviewContent"></div></section>
+
+  <p id="homeMessage" class="room-message" role="status"></p>
+</main>
+
+<div id="modal" class="room-modal" hidden><div id="modalContent"></div></div>
+<div id="toast" class="room-toast" hidden role="status"></div>
+
+<script src="engine.js"></script>
+<script src="tiles.js"></script>
+<script src="table-engine.js"></script>
+<script src="room.js"></script>
+</body>
+</html>

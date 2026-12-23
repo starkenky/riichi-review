@@ -1,0 +1,14 @@
+{
+  "name": "riichi-review-room",
+  "version": "2.0.0",
+  "private": true,
+  "description": "牌譜復盤室：賽後復盤、每局計分，以及四人連線完整牌譜記錄室（零第三方依賴 Node 後端）",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/table-engine.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED"
+}

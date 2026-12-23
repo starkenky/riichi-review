@@ -1,7 +1,7 @@
 {
   "name": "牌譜復盤室 · Riichi Review Room",
   "short_name": "復盤室",
-  "description": "立直麻雀賽後復盤與每局計分記錄：四家手牌公開、逐巡捨牌及鳴牌檢討、逐局結算與改局。",
+  "description": "立直麻雀賽後復盤與四人連線完整牌譜：逐巡手牌、牌河、鳴牌、計分結算、寶牌與裡寶牌。",
   "lang": "zh-Hant",
   "dir": "ltr",
   "start_url": "./index.html",
