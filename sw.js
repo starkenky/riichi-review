@@ -1,5 +1,5 @@
 /* 牌譜復盤室 — offline cache */
-const CACHE = 'riichi-review-v1';
+const CACHE = 'riichi-review-v2';
 const ASSETS = [
   './',
   './index.html',

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0d1b24">
-  <meta name="description" content="立直麻雀賽後復盤室：四家手牌公開、逐巡捨牌與鳴牌檢討、資訊集分析。">
+  <meta name="description" content="立直麻雀賽後復盤室：四家手牌公開、逐巡捨牌與鳴牌檢討、資訊集分析，以及像計分機一樣的每局計分記錄與改局。">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <title>牌譜復盤室 · Riichi Review Room</title>
@@ -33,10 +33,11 @@
       <div>
         <span class="eyebrow">POST-GAME STUDY</span>
         <h2>把每一局的選擇，攤開來看。</h2>
-        <p>四家手牌在賽後全公開。逐巡還原當時手牌與牌河，對比捨牌效率、有效牌與立直壓力；復盤不靠猜，也不偷看當時看不到的牌。</p>
+        <p>四家手牌在賽後全公開。逐巡還原當時手牌與牌河，對比捨牌效率、有效牌與立直壓力；復盤不靠猜，也不偷看當時看不到的牌。也可以像計分機一樣逐局記錄和了／流局／錯和，即時重算點數——全部留在本機，沒有後端。</p>
       </div>
       <div class="hero-actions">
-        <button class="btn primary" id="btnLoadSample" type="button">載入範例牌譜</button>
+        <button class="btn primary" id="btnNewRecord" type="button">記錄新對局</button>
+        <button class="btn" id="btnLoadSample" type="button">載入範例牌譜</button>
         <button class="btn" id="btnGoImport" type="button">匯入／新增 JSON</button>
         <button class="btn ghost" id="btnExportLibrary" type="button">匯出全部</button>
       </div>
@@ -63,11 +64,38 @@
           <span class="eyebrow">GAME REVIEW</span>
           <h2 id="reviewTitle"></h2>
           <p id="reviewMeta" class="muted"></p>
+          <div class="action-row review-actions"><button class="btn small" id="btnReviewRecord" type="button">記錄／改局</button></div>
         </div>
         <div class="review-total" id="reviewTotals"></div>
       </div>
+      <div id="reviewScoreStrip"></div>
       <div class="seg hand-tabs" id="handTabs" aria-label="選擇局數"></div>
       <div id="reviewBody"></div>
+    </div>
+  </section>
+
+  <section class="view" id="view-record">
+    <div id="recordEmpty" class="empty" hidden>尚未選擇對局。<br>先到「牌譜庫」選一場對局。</div>
+    <div id="recordContent" hidden>
+      <div class="review-top">
+        <button class="btn ghost small" id="btnRecordBack" type="button">← 返回牌譜庫</button>
+        <div class="review-title-wrap">
+          <span class="eyebrow">MATCH DETAILS</span>
+          <h2 id="recordTitle"></h2>
+          <p id="recordMeta" class="muted"></p>
+        </div>
+        <div class="action-row record-top-actions">
+          <button class="btn small" id="btnRecordEditGame" type="button">修改對局</button>
+          <button class="btn small" id="btnRecordOpenReview" type="button">復盤 →</button>
+        </div>
+      </div>
+      <div id="recordSummary"></div>
+      <div class="section-heading record-heading">
+        <div><span class="eyebrow">BY HAND</span><h3>各局記錄</h3></div>
+        <button class="btn primary small" id="btnAddHand" type="button">＋ 新增一局</button>
+      </div>
+      <div id="recordRounds" class="round-list"></div>
+      <p class="footnote">每局記錄像計分機的「對局詳情 → 各局記錄」：選和了／流局／錯和，填莊家、本場、供託、立直者及番符，儲存後由該局起即時重算。全部只保存在此瀏覽器的 localStorage，沒有後端。</p>
     </div>
   </section>
 
@@ -96,6 +124,12 @@
         <p>2. 把 <code>players</code>、每局的 <code>initialHands</code> 和 <code>events</code> 換成你的資料。</p>
         <p>3. 貼上後按「驗證並加入」；若有摸牌次序、手牌不足或鳴牌來源不符，系統會指岀事件位置。</p>
         <p class="fine">目前接受自訂 Review JSON；不是 Tenhou / 雀魂原生牌譜格式。完整欄位說明見「說明」。</p>
+        <div class="score-import-box">
+          <h4>從計分機帶來對局</h4>
+          <p>同一個網址的計分機若已有對局記錄，可一鍵讀入變成這裡的「各局記錄」；只讀取，不會改動計分機資料。</p>
+          <button class="btn" id="btnImportScoreApp" type="button">讀取計分機對局</button>
+          <p class="fine">兩者要在同一個網域（例如都在 GitHub Pages）才讀得到本機資料。不同網址時，可到計分機匯出未加密備份 JSON，貼到左邊按「驗證並加入」。舊版多人榮和記錄暫不支援。</p>
+        </div>
       </aside>
     </div>
   </section>
@@ -156,11 +190,45 @@
         </ul>
         <p>「AI」這裡指本地分析引擎，不是大型語言模型或大數據訓練模型；如需更強建議，可之後把本格式接去引擎或模型。</p>
       </article>
+      <article class="panel help-card">
+        <h4>5. 每局記錄／改局（不用後端）</h4>
+        <p>在牌譜庫按「記錄／改局」，或按「記錄新對局」建立只有結果的對局。按「新增一局」選和了／流局／錯和，填莊家、本場、供託、立直者及番符；儲存後會即時重算該局及之後的點數。每局的支付、本局後點數和名次，就像計分機的「對局詳情 → 各局記錄」。</p>
+        <p><strong>沒有後端。</strong>記錄、結算及匯入的牌譜全部只存在這個瀏覽器的 localStorage；你可以匯出 JSON 備份再傳給另一部裝置。只有「即時多人共享同一個房間」才需要伺服器，本 App 不做那種事。</p>
+        <p class="fine"><code>riichiSticks</code> 是本局開始時桌上的供託；<code>settlement.riichiPlayers</code> 是本局宣告立直的人（各扣 1,000 點，和牌者全取供託；流局保留；錯和只退還本局的立直棒）。接受 <code>win</code>／<code>draw</code>／<code>chombo</code> 的 <code>settlement</code> 記錄，沒有 <code>initialHands</code> 也可以只記分。</p>
+      </article>
     </div>
   </section>
 </main>
 
-<footer class="footer">牌譜復盤室 · 獨立於計分 App · 本地離線</footer>
+<div class="overlay" id="handDialog" hidden>
+  <div class="dialog-panel" role="dialog" aria-modal="true" aria-labelledby="handDialogTitle">
+    <div class="dialog-head">
+      <div><span class="eyebrow">ROUND RECORD</span><h3 id="handDialogTitle">修改本局</h3></div>
+      <button class="dialog-close" id="handDialogClose" type="button" aria-label="關閉">✕</button>
+    </div>
+    <div class="dialog-body" id="handForm"></div>
+    <div class="dialog-foot">
+      <button class="btn ghost" id="handDialogCancel" type="button">取消</button>
+      <button class="btn primary" id="handSave" type="button">儲存並重算</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="gameDialog" hidden>
+  <div class="dialog-panel" role="dialog" aria-modal="true" aria-labelledby="gameDialogTitle">
+    <div class="dialog-head">
+      <div><span class="eyebrow">MATCH DATA</span><h3 id="gameDialogTitle">修改對局資料</h3></div>
+      <button class="dialog-close" id="gameDialogClose" type="button" aria-label="關閉">✕</button>
+    </div>
+    <div class="dialog-body" id="gameForm"></div>
+    <div class="dialog-foot">
+      <button class="btn ghost" id="gameDialogCancel" type="button">取消</button>
+      <button class="btn primary" id="gameSave" type="button">儲存</button>
+    </div>
+  </div>
+</div>
+
+<footer class="footer">牌譜復盤室 · 本地離線 · 沒有後端</footer>
 <script src="engine.js"></script>
 <script src="sample.js"></script>
 <script src="app.js"></script>

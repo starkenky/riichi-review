@@ -29,7 +29,16 @@
         {"type":"discard","player":3,"tile":"W"},
         {"type":"draw","player":0,"tile":"6s"},
         {"type":"win","player":0,"from":null,"tile":"6s"}
-      ]
+      ],
+      "settlement": {
+        "type": "win",
+        "winner": 0,
+        "mode": "tsumo",
+        "han": 3,
+        "fu": 20,
+        "riichiPlayers": [0],
+        "yaku": ["立直", "門前清自摸和", "平和"]
+      }
     },
     {
       "label": "東2局",
@@ -58,7 +67,16 @@
         {"type":"discard","player":3,"tile":"1m","tsumogiri":true},
         {"type":"draw","player":0,"tile":"6s"},
         {"type":"win","player":0,"from":null,"tile":"6s"}
-      ]
+      ],
+      "settlement": {
+        "type": "win",
+        "winner": 0,
+        "mode": "tsumo",
+        "han": 2,
+        "fu": 20,
+        "riichiPlayers": [],
+        "yaku": ["門前清自摸和", "平和"]
+      }
     }
   ]
 }

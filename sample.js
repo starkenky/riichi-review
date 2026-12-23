@@ -82,7 +82,22 @@ window.REVIEW_SAMPLE = {
           "from": null,
           "tile": "6s"
         }
-      ]
+      ],
+      "settlement": {
+        "type": "win",
+        "winner": 0,
+        "mode": "tsumo",
+        "han": 3,
+        "fu": 20,
+        "riichiPlayers": [
+          0
+        ],
+        "yaku": [
+          "立直",
+          "門前清自摸和",
+          "平和"
+        ]
+      }
     },
     {
       "label": "東2局",
@@ -179,7 +194,19 @@ window.REVIEW_SAMPLE = {
           "from": null,
           "tile": "6s"
         }
-      ]
+      ],
+      "settlement": {
+        "type": "win",
+        "winner": 0,
+        "mode": "tsumo",
+        "han": 2,
+        "fu": 20,
+        "riichiPlayers": [],
+        "yaku": [
+          "門前清自摸和",
+          "平和"
+        ]
+      }
     }
   ]
 };
