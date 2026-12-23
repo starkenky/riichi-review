@@ -24,12 +24,14 @@
 
   /* ------------------------------------------------------------- state */
   var LS_ID = 'riichi-room-client-id', LS_NAME = 'riichi-room-name', LS_API = 'riichi-room-api';
+  var DEFAULT_WORKER_API = 'https://riichi-review-room.supreme-cupboard.workers.dev';
   var qs = new URLSearchParams(location.search);
   if (qs.get('api')) {
     try { localStorage.setItem(LS_API, qs.get('api').replace(/\/+$/, '')); } catch(e){}
   }
   var API_BASE = '';
   try { API_BASE = (localStorage.getItem(LS_API) || window.RIICHI_API_BASE || '').replace(/\/+$/, ''); } catch(e){ API_BASE = ''; }
+  if (!API_BASE && /(^|\.)github\.io$/i.test(location.hostname)) API_BASE = DEFAULT_WORKER_API;
   var CLIENT_ID = '';
   try {
     CLIENT_ID = localStorage.getItem(LS_ID) || '';

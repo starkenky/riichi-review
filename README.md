@@ -8,6 +8,8 @@
 2. **四人連線完整牌譜記錄室**（`room.html` + 後端）：四位玩家用同一房號加入、各自選東南西北座位，逐巡由本人記錄摸牌、捨牌、立直、碰／上／槓、榮和／自摸；系統即時按計分機規則結算，對局完結後所有人可查看完整牌譜。**這部分需要共用後端**：免費的 Cloudflare Workers + Durable Objects 版（免長開電腦）或傳統 `server.js`（零第三方依賴；可本機／自架）。靜態畫面仍在 GitHub Pages。
 
 - Live：https://starkenky.github.io/riichi-review/
+- Live 四人連線：https://starkenky.github.io/riichi-review/room.html （已預設連接已部署的 Cloudflare Worker）
+- Worker API：https://riichi-review-room.supreme-cupboard.workers.dev
 - Repo：https://github.com/starkenky/riichi-review
 
 ## 功能
@@ -69,6 +71,8 @@ http://localhost:8787/room.html
 ### 免費雲端：Cloudflare Workers + Durable Objects（推薦；不用長開電腦）
 
 Repo 已包含雲端版：`cloudflare/worker.js` + `wrangler.toml`。每個房號對應一個 Durable Object `RoomDO`，房狀態保存在 Durable Object storage；`/api/ws` WebSocket 會即時推送房間畫面（`room.js` 見到 `view.ws:true` 就自動改用 WebSocket，唔會再每 450ms 輪詢；舊 Node server 沒有 `ws` 這欄，會自動 fallback 輪詢）。
+
+本 repo 的 GitHub Pages 版已預設使用已部署的 Worker `https://riichi-review-room.supreme-cupboard.workers.dev`（見 `room.js` 的 `DEFAULT_WORKER_API`），所以直接開 `room.html` 就可以開房；到首頁「連線伺服器」仍可填自己的 URL 覆寫。以下係由零重新部署的步驟。
 
 需要一個免費 Cloudflare 帳戶。在 repo 根目錄執行：
 
@@ -250,7 +254,7 @@ python -m http.server 8080
 - `tests/table-engine.test.js` — 對局狀態機 Node 測試（`npm test`）
 - `package.json` — 啟動／測試／Cloudflare 部署指令（`npm run cf:deploy`）
 - `.gitignore` — 忽略 `.wrangler/`、`node_modules/` 等本機狀態
-- `sw.js`、`manifest.webmanifest`、`icon.svg` — 離線／安裝（快取 v4；`/api/*` 不會被離線快取）
+- `sw.js`、`manifest.webmanifest`、`icon.svg` — 離線／安裝（快取 v5；`/api/*` 不會被離線快取）
 - `README.md`
 
 ## 界線與下一步
@@ -268,4 +272,4 @@ python -m http.server 8080
 - 完整役種與符數的自動判定（番、符由使用者輸入；本 App 只按輸入結算）
 - 真正的全球放銃率模型
 
-本 App 已發佈在獨立的 `riichi-review` GitHub repository；它與原本的計分 App 仍是獨立 repo；線下自己的資料用 localStorage key `riichi-review-room-v1`。計分機匯入只是唯讀同網域的 `riichi-score-app-v1`（或讀取匯出的 JSON），不會改動計分機資料。Service Worker cache 版本為 `riichi-review-v4`。
+本 App 已發佈在獨立的 `riichi-review` GitHub repository；它與原本的計分 App 仍是獨立 repo；線下自己的資料用 localStorage key `riichi-review-room-v1`。計分機匯入只是唯讀同網域的 `riichi-score-app-v1`（或讀取匯出的 JSON），不會改動計分機資料。Service Worker cache 版本為 `riichi-review-v5`。
