@@ -4,6 +4,9 @@
 
 這是根據之前討論落地的 MVP：**賽後四家手牌全公開，逐巡分析捨牌、鳴牌、牌河與當時的資訊集。** 它不是即時四人記錄房間，也不是原本計分 App 的延伸模組。
 
+- Live：https://starkenky.github.io/riichi-review/
+- Repo：https://github.com/starkenky/riichi-review
+
 ## 功能
 
 - **牌譜庫**：多份牌譜卡片、匯入 JSON、匯出整份牌譜庫、刪除牌譜。
@@ -156,4 +159,4 @@ python -m http.server 8080
 - 完整役種、符、點數、結算及 AI 模型
 - 真正的全球放銃率模型
 
-如果下一步要把本 App 公開發佈，可把整個 `riichi-review` 資料夾放到新的 GitHub repository 的 GitHub Pages；它與原本的計分 App 完全分開，不共享 CSS、JS、資料或 localStorage key（本 App 用 `riichi-review-room-v1`）。
+本 App 已發佈在獨立的 `riichi-review` GitHub repository；它與原本的計分 App 完全分開，不共享 CSS、JS、資料或 localStorage key（本 App 用 `riichi-review-room-v1`）。
