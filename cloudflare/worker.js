@@ -6,8 +6,10 @@
  */
 import '../engine.js';
 import '../table-engine.js';
+import '../bot-engine.js';
 
 const TableEngine = globalThis.TableEngine;
+const BotEngine = globalThis.BotEngine;
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -77,17 +79,24 @@ function buildLive(match, hand, seat, config) {
   if (prev && prev.result) live.lastResult = scrubbedResult(prev.result);
   return live;
 }
+function botSeatsOf(room) {
+  const out = [];
+  for (let i = 0; i < 4; i++) if (room.seats[i] && room.seats[i].isBot) out.push(i);
+  return out;
+}
 function buildView(room, clientId) {
   const seat = seatOf(room, clientId);
+  const bots = botSeatsOf(room);
   const view = {
     ok: true, code: room.code, status: room.status,
     isOwner: room.ownerId === clientId, youSeat: seat, youName: room.names[clientId] || '',
     ownerSeat: seatOf(room, room.ownerId),
-    seats: room.seats.map(s => s ? { name: s.name, occupied: true, isOwner: s.clientId === room.ownerId, isYou: s.clientId === clientId } : null),
+    seats: room.seats.map(s => s ? { name: s.name, occupied: true, isBot: !!s.isBot, isOwner: s.clientId === room.ownerId, isYou: s.clientId === clientId } : null),
     config: room.config,
     names: room.match ? room.match.names : room.seats.map(s => s ? s.name : null),
     serverTime: Date.now()
   };
+  view.bot = { enabled: bots.length > 0, canDrive: room.ownerId === clientId && bots.length > 0 && room.status === 'playing', pending: false };
   if (room.status === 'lobby') { view.lobby = true; return view; }
   view.matchInfo = {
     round: room.match.round, dealer: room.match.dealer, honba: room.match.honba,
@@ -101,6 +110,10 @@ function buildView(room, clientId) {
   }
   const hand = TableEngine.currentHand(room.match);
   view.live = buildLive(room.match, hand, seat, room.match.config);
+  if (bots.length) {
+    try { view.bot.pending = !!BotEngine.nextBotAction(room.match, bots, room.code); }
+    catch (e) { view.bot.error = e.message; }
+  }
   view.match = null;
   return view;
 }
@@ -133,6 +146,31 @@ function doAction(room, clientId, action) {
     room.config = TableEngine.normalizeConfig(action.config || {});
     return;
   }
+  if (type === 'addBots') {
+    if (room.ownerId !== clientId) throw new Error('只有房主可以加入電腦玩家');
+    if (room.status !== 'lobby') throw new Error('對局已開始，不能加入電腦玩家');
+    let ownSeat = seatOf(room, clientId);
+    if (ownSeat < 0) {
+      let empty = -1;
+      for (let i = 0; i < 4; i++) if (!room.seats[i]) { empty = i; break; }
+      if (empty < 0) throw new Error('座位已滿');
+      const ownName = cleanName(room.names[clientId], '房主');
+      room.names[clientId] = ownName;
+      room.seats[empty] = { clientId: clientId, name: ownName };
+      ownSeat = empty;
+    }
+    const botNames = ['電腦一', '電腦二', '電腦三'];
+    const existing = room.seats.filter(s => s && s.isBot).length;
+    let added = 0;
+    for (let i = 0; i < 4; i++) {
+      if (room.seats[i]) continue;
+      if (existing + added >= 3) break;
+      room.seats[i] = { clientId: 'bot-' + room.code + '-' + i, name: botNames[existing + added] || ('電腦' + (existing + added + 1)), isBot: true };
+      added++;
+    }
+    if (!added) throw new Error('已經有三張電腦玩家座位或沒有空位');
+    return;
+  }
   if (type === 'start') {
     if (room.ownerId !== clientId) throw new Error('只有房主可以開始對局');
     if (room.status !== 'lobby') throw new Error('對局已開始');
@@ -162,6 +200,23 @@ function doAction(room, clientId, action) {
     if (room.status !== 'playing') throw new Error('對局不在進行中');
     TableEngine.applyAction(room.match, seat, { type: 'event', event: action.event || {} });
     if (room.match.ended) room.status = 'ended';
+    return;
+  }
+  if (type === 'botStep') {
+    if (room.ownerId !== clientId) throw new Error('只有房主可以推動電腦玩家');
+    if (room.status !== 'playing') throw new Error('對局不在進行中');
+    const bots = botSeatsOf(room);
+    if (!bots.length) return;
+    const botAct = BotEngine.nextBotAction(room.match, bots, room.code);
+    if (!botAct) return;
+    if (botAct.type === 'setupHand') {
+      TableEngine.applyAction(room.match, botAct.seat, { type: 'setHand', tiles: botAct.tiles });
+    } else if (botAct.type === 'setupDora') {
+      TableEngine.applyAction(room.match, 0, { type: 'setDora', tile: botAct.tile });
+    } else if (botAct.type === 'event') {
+      TableEngine.applyAction(room.match, botAct.seat, { type: 'event', event: botAct.event });
+      if (room.match.ended) room.status = 'ended';
+    }
     return;
   }
   if (type === 'endMatch') {

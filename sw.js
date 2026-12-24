@@ -1,5 +1,5 @@
 /* 牌譜復盤室 — offline cache */
-const CACHE = 'riichi-review-v5';
+const CACHE = 'riichi-review-v6';
 const TILE_FILES = [
   'Man1','Man2','Man3','Man4','Man5','Man5-Dora','Man6','Man7','Man8','Man9',
   'Pin1','Pin2','Pin3','Pin4','Pin5','Pin5-Dora','Pin6','Pin7','Pin8','Pin9',
@@ -19,6 +19,7 @@ const ASSETS = [
   './room.html',
   './room.css',
   './table-engine.js',
+  './bot-engine.js',
   './room.js',
   './tiles/LICENSE.md',
   ...TILE_FILES.map(name => './tiles/' + name + '.svg')

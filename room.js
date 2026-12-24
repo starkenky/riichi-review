@@ -42,7 +42,8 @@
   } catch(e){ CLIENT_ID = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12); }
   var S = {
     view: null, code: null, busy: false, lastHash: '', pollTimer: null, pollBusy: false,
-    review: null, toastTimer: null, modalSeq: 0, ws: null, wsRetry: null
+    review: null, toastTimer: null, modalSeq: 0, ws: null, wsRetry: null,
+    botTimer: null, botBusy: false
   };
   var modalCancel = null;
 
@@ -252,7 +253,7 @@
     S.view = v; S.code = v.code;
     var copy = Object.assign({}, v); delete copy.serverTime;
     var hash = JSON.stringify(copy);
-    if (!force && hash === S.lastHash) return;
+    if (!force && hash === S.lastHash){ maybeBotStep(v); return; }
     S.lastHash = hash;
     if (v.status === 'ended'){
       clearTimeout(S.pollTimer); S.pollTimer = null;
@@ -261,6 +262,33 @@
       connectSocket();
     }
     renderAll(v);
+    maybeBotStep(v);
+  }
+  function maybeBotStep(v){
+    if (v && v.status === 'playing' && v.bot && v.bot.canDrive && v.bot.pending){
+      if (!S.botTimer) S.botTimer = setTimeout(runBotStep, 550);
+    } else if (S.botTimer){
+      clearTimeout(S.botTimer); S.botTimer = null;
+    }
+  }
+  async function runBotStep(){
+    S.botTimer = null;
+    var v = S.view;
+    if (!v || v.status !== 'playing' || !v.bot || !v.bot.canDrive || !v.bot.pending) return;
+    if (S.busy || S.botBusy){
+      S.botTimer = setTimeout(runBotStep, 250);
+      return;
+    }
+    S.botBusy = true;
+    try {
+      var nv = await api('/api/action', { code: S.code, clientId: CLIENT_ID, action: { type: 'botStep' } });
+      notice('');
+      S.botBusy = false;
+      applyView(nv, true);
+    } catch(e){
+      S.botBusy = false;
+      notice('電腦玩家錯誤：' + e.message);
+    }
   }
   function disconnectSocket(){
     if (S.wsRetry){ clearTimeout(S.wsRetry); S.wsRetry = null; }
@@ -419,6 +447,8 @@
   /* --------------------------------------------------------------- lobby */
   function renderLobbyHtml(v){
     var owner = v.isOwner, all = v.seats.every(Boolean), cfg = v.config;
+    var botCount = v.seats.filter(function(s){ return s && s.isBot; }).length;
+    var emptyCount = v.seats.filter(function(s){ return !s; }).length;
     var html = '<div class="lobby-head"><div><span class="eyebrow">LOBBY</span><h1>等候四位玩家入座</h1><p>房號 <button class="code-chip" id="btnCopyCode" type="button" title="複製房號">' + esc(v.code) + '</button> · 把邀請連結傳給另外三位朋友。</p></div><button class="room-btn" id="btnCopyInvite" type="button">複製邀請連結</button></div>';
     html += '<div class="seat-grid">';
     for (var i = 0; i < 4; i++){
@@ -426,7 +456,7 @@
       html += '<div class="lobby-seat' + (s ? ' occupied' : '') + (s && s.isYou ? ' mine' : '') + '">'
         + '<div class="seat-wind">' + T.WINDS[i] + '</div>'
         + '<div class="seat-who">' + (s ? esc(s.name) : '空位') + '</div>'
-        + '<div class="seat-note">' + (s ? ((s.isYou ? '你已入座' : '已入座') + (s.isOwner ? ' · 房主' : '')) : '尚未有人入座') + '</div>'
+        + '<div class="seat-note">' + (s ? (s.isBot ? '電腦玩家 · 自動測試' : ((s.isYou ? '你已入座' : '已入座') + (s.isOwner ? ' · 房主' : ''))) : '尚未有人入座') + '</div>'
         + '<div class="seat-actions">'
         + (!s ? '<button class="room-btn small" data-lobby-sit="' + i + '" type="button">入座</button>' : '')
         + (s && s.isYou ? '<button class="room-btn small ghost" data-lobby-unsit type="button">離座</button>' : '')
@@ -439,7 +469,7 @@
     for (i = 0; i < 4; i++){
       s = v.seats[i];
       html += '<div><span class="wind-badge w' + i + '">' + T.WINDS[i] + '</span>'
-        + (s ? '<b>' + esc(s.name) + '</b>' + (s.isOwner ? '<span class="tag dealer">房主</span>' : '') + (s.isYou ? '<span class="tag you">你</span>' : '') : '<span class="empty-dash">空位</span>')
+        + (s ? '<b>' + esc(s.name) + '</b>' + (s.isBot ? '<span class="tag">電腦</span>' : '') + (s.isOwner ? '<span class="tag dealer">房主</span>' : '') + (s.isYou ? '<span class="tag you">你</span>' : '') : '<span class="empty-dash">空位</span>')
         + '</div>';
     }
     html += '</div><p class="room-fine" style="margin-top:10px">' + (v.youSeat < 0 ? '你尚未入座：請按左上其中一個空位的「入座」。' : '你坐在 ' + T.WINDS[v.youSeat] + '位。開始前可按其他空位搬位。') + '</p></div>';
@@ -459,8 +489,9 @@
       + '</div>';
     if (owner) html += '<button class="room-btn" id="btnLobbySaveConfig" type="button">儲存規則</button>';
     html += '<div class="lobby-start-row">'
+      + (owner && emptyCount > 0 ? '<button class="room-btn" id="btnAddBots" type="button">' + (emptyCount >= 3 ? '加入三位電腦玩家（測試）' : '補入電腦玩家（測試）') + '</button>' : '')
       + (owner ? '<button class="room-btn primary" id="btnStartMatch" type="button"' + (all ? '' : ' disabled') + '>開始對局</button>' : '')
-      + '<span class="room-fine">' + (all ? (owner ? '四位已入座。' : '等待房主按「開始對局」。') : ('還差 ' + (4 - v.seats.filter(Boolean).length) + ' 位玩家入座。')) + '</span></div>';
+      + '<span class="room-fine">' + (all ? (owner ? (botCount ? '已加入 ' + botCount + ' 位電腦玩家；開始後會自動配牌及行動。' : '四位已入座。') : '等待房主按「開始對局」。') : ((owner && emptyCount >= 3 ? '未齊人？可加入三位電腦玩家自己測試。' : '還差 ' + emptyCount + ' 位玩家入座。'))) + '</span></div>';
     html += '</div></div>';
     html += '<p class="room-fine" style="margin-top:12px">房號 <b>' + esc(v.code) + '</b>。所有玩家看到同一個牌桌；對局開始後不能改座位或規則。</p>';
     return html;
@@ -479,6 +510,7 @@
       copyText(location.origin + location.pathname + '?room=' + encodeURIComponent(v.code), '已複製邀請連結'); return;
     }
     if (e.target.closest('#btnCopyCode')){ copyText(v.code, '已複製房號'); return; }
+    if (e.target.closest('#btnAddBots')){ await sendAction({ type: 'addBots' }); return; }
     if (e.target.closest('#btnLobbySaveConfig')){
       var uma = String($('#lobbyUma').value || '').split(/[,，\s]+/).filter(Boolean).map(Number);
       if (uma.length !== 4 || uma.some(function(n){ return !isFinite(n); })){ toast('馬需要四位數字，以逗號分隔'); return; }
@@ -649,7 +681,8 @@
       html += '<div class="setup-seat' + (mine ? ' mine' : '') + '"><div class="who-line"><span class="wind-badge w' + i + '">' + T.WINDS[i] + '</span><b>' + esc(p.name) + '</b>'
         + (i === L.dealer ? '<span class="tag dealer">莊</span>' : '') + (mine ? '<span class="tag you">你</span>' : '') + '</div>'
         + '<div class="setup-state' + (ok ? ' done' : '') + '">' + (ok ? '✓ 已提交配牌' : '等待配牌…') + '</div>'
-        + (mine ? '<button class="room-btn small" type="button" data-setup-hand>' + (ok ? '查看／修改我的配牌' : '輸入我的配牌（13 張）') + '</button>' : '')
+        + (mine ? '<div class="setup-actions"><button class="room-btn small" type="button" data-setup-hand>' + (ok ? '查看／修改我的配牌' : '輸入我的配牌（13 張）') + '</button>'
+          + ((v.bot && v.bot.enabled) ? '<button class="room-btn small" type="button" data-setup-random>隨機配牌（測試）</button>' : '') + '</div>' : '')
         + '</div>';
     });
     html += '</div>';
@@ -669,6 +702,7 @@
       + '<span class="meta-chip">本場 ' + L.honba + '</span><span class="meta-chip">供託 ' + L.kyoutakuNow + '</span>'
       + '<span class="meta-chip">' + (L.phase === 'setup' ? '配牌階段' : (L.phase === 'discard' ? '捨牌階段' : '摸牌階段')) + '</span>'
       + '<span class="meta-chip">' + esc(v.names[L.dealer]) + ' 莊</span></div>'
+      + (v.bot && v.bot.enabled ? '<span class="meta-chip">電腦玩家 ' + v.seats.filter(function(s){ return s && s.isBot; }).length + ' 位（自動）</span>' : '')
       + '<div class="top-actions">' + (v.isOwner ? '<button class="room-btn danger" id="btnOwnerEnd" type="button">結束對局</button>' : '') + '</div></div>';
     if (L.phase === 'setup') return html + (L.lastResult ? '' : '') + renderSetupHtml(v);
     html += '<div class="live-table">';
@@ -754,6 +788,15 @@
       var existing = L.players[me].hand || [];
       var tiles = await pickMany('輸入你的 13 張配牌', 13, existing, '請輸入你的 13 張手牌；可以點選或點已選的牌移除。');
       if (tiles) await sendAction({ type: 'setHand', tiles: tiles });
+      return;
+    }
+    if (e.target.closest('[data-setup-random]')){
+      var rme = v.youSeat;
+      if (rme < 0) return;
+      var rt = window.BotEngine && window.BotEngine.TEMPLATES;
+      if (!rt || !rt.length) return;
+      var rtiles = E.parseTiles(rt[Math.floor(Math.random() * rt.length)]);
+      await sendAction({ type: 'setHand', tiles: rtiles });
       return;
     }
     if (e.target.closest('[data-setup-dora]')){

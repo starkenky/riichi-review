@@ -102,6 +102,13 @@ https://starkenky.github.io/riichi-review/room.html?api=https%3A%2F%2Friichi-rev
 - 明槓、暗槓、加槓要在按下時一併選新寶牌指示牌。對局中不能看到別人的暗牌；整場對局完結後，所有參與者都能查看四家手牌。
 - 莊家連莊／過莊、本場、立直棒、流局聽牌罰符、錯和、飛び（可設定）、東風／東南戰長度、切上滿貫、數え役滿、返點及馬都跟計分機相同。流局／錯和由輪到摸打的玩家記錄；錯和選犯規者。
 
+### 三位電腦玩家（測試局）
+
+- 大廳的房主按「**加入三位電腦玩家（測試）**」：若房主未入座會自動坐東位，其他空位補上「電腦一／電腦二／電腦三」（若已有真人佔座，只會補滿剩餘空位、最多三位電腦）。
+- 電腦配牌、自己的莊家寶牌指示牌、摸牌、捨牌、立直全部自動（由房主的頁面推動）；在有真正成和形時會自動榮和／自摸，亦有基本碰／上／明槓。連續 60 次捨牌仍未和會自動流局。
+- 配牌階段的真人可按「**隨機配牌（測試）**」一鍵取得 13 張聽牌形手牌，方便單人快速測試局內操作。
+- 所有電腦動作都經同一個 `TableEngine` 及伺服器驗證後寫入牌譜；電腦只是測試用簡單規則，不是強 AI。房主頁面要開著（它會按 `/api/action {type:'botStep'}` 推動電腦）。
+
 ### 賽後牌譜
 
 - 左上是本局（例如 東1局）、本場、供託；右上是經指示牌換算後的本局寶牌、槓寶牌、裡寶牌（非立直和牌不顯示裡寶牌）。
@@ -249,12 +256,13 @@ python -m http.server 8080
 - `tiles.js`、`tiles/*.svg`、`tiles/LICENSE.md` — 實際麻將牌向量圖標（CC0，FluffyStuff/riichi-mahjong-tiles）
 - `room.html`、`room.css`、`room.js` — 四人連線大廳、即時摸打、賽後完整牌譜
 - `table-engine.js` — 四人對局狀態機（輪次驗證、鳴牌、立直、槓、和了結算、莊家／本場／供託、事件重播）
+- `bot-engine.js` — 三位電腦玩家（測試）：聽牌配牌、摸切、立直、成和、基本鳴牌
 - `server.js` — 零第三方依賴 Node HTTP API + 靜態檔案伺服器（`node server.js`）
 - `cloudflare/worker.js`、`wrangler.toml` — Cloudflare Workers + Durable Objects 版（WebSocket 推送、DO storage 持久化）
-- `tests/table-engine.test.js` — 對局狀態機 Node 測試（`npm test`）
+- `tests/table-engine.test.js`、`tests/bot-engine.test.js` — 對局狀態機及電腦玩家 Node 測試（`npm test`）
 - `package.json` — 啟動／測試／Cloudflare 部署指令（`npm run cf:deploy`）
 - `.gitignore` — 忽略 `.wrangler/`、`node_modules/` 等本機狀態
-- `sw.js`、`manifest.webmanifest`、`icon.svg` — 離線／安裝（快取 v5；`/api/*` 不會被離線快取）
+- `sw.js`、`manifest.webmanifest`、`icon.svg` — 離線／安裝（快取 v6；`/api/*` 不會被離線快取）
 - `README.md`
 
 ## 界線與下一步
@@ -272,4 +280,4 @@ python -m http.server 8080
 - 完整役種與符數的自動判定（番、符由使用者輸入；本 App 只按輸入結算）
 - 真正的全球放銃率模型
 
-本 App 已發佈在獨立的 `riichi-review` GitHub repository；它與原本的計分 App 仍是獨立 repo；線下自己的資料用 localStorage key `riichi-review-room-v1`。計分機匯入只是唯讀同網域的 `riichi-score-app-v1`（或讀取匯出的 JSON），不會改動計分機資料。Service Worker cache 版本為 `riichi-review-v5`。
+本 App 已發佈在獨立的 `riichi-review` GitHub repository；它與原本的計分 App 仍是獨立 repo；線下自己的資料用 localStorage key `riichi-review-room-v1`。計分機匯入只是唯讀同網域的 `riichi-score-app-v1`（或讀取匯出的 JSON），不會改動計分機資料。Service Worker cache 版本為 `riichi-review-v6`。
