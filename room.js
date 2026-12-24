@@ -449,6 +449,7 @@
     var owner = v.isOwner, all = v.seats.every(Boolean), cfg = v.config;
     var botCount = v.seats.filter(function(s){ return s && s.isBot; }).length;
     var emptyCount = v.seats.filter(function(s){ return !s; }).length;
+    var botsReady = !!(v.bot && typeof v.bot.enabled === 'boolean');
     var html = '<div class="lobby-head"><div><span class="eyebrow">LOBBY</span><h1>等候四位玩家入座</h1><p>房號 <button class="code-chip" id="btnCopyCode" type="button" title="複製房號">' + esc(v.code) + '</button> · 把邀請連結傳給另外三位朋友。</p></div><button class="room-btn" id="btnCopyInvite" type="button">複製邀請連結</button></div>';
     html += '<div class="seat-grid">';
     for (var i = 0; i < 4; i++){
@@ -489,9 +490,9 @@
       + '</div>';
     if (owner) html += '<button class="room-btn" id="btnLobbySaveConfig" type="button">儲存規則</button>';
     html += '<div class="lobby-start-row">'
-      + (owner && emptyCount > 0 ? '<button class="room-btn" id="btnAddBots" type="button">' + (emptyCount >= 3 ? '加入三位電腦玩家（測試）' : '補入電腦玩家（測試）') + '</button>' : '')
+      + (owner && emptyCount > 0 && botsReady ? '<button class="room-btn" id="btnAddBots" type="button">' + (emptyCount >= 3 ? '加入三位電腦玩家（測試）' : '補入電腦玩家（測試）') + '</button>' : '')
       + (owner ? '<button class="room-btn primary" id="btnStartMatch" type="button"' + (all ? '' : ' disabled') + '>開始對局</button>' : '')
-      + '<span class="room-fine">' + (all ? (owner ? (botCount ? '已加入 ' + botCount + ' 位電腦玩家；開始後會自動配牌及行動。' : '四位已入座。') : '等待房主按「開始對局」。') : ((owner && emptyCount >= 3 ? '未齊人？可加入三位電腦玩家自己測試。' : '還差 ' + emptyCount + ' 位玩家入座。'))) + '</span></div>';
+      + '<span class="room-fine">' + (all ? (owner ? (botCount ? '已加入 ' + botCount + ' 位電腦玩家；開始後會自動配牌及行動。' : '四位已入座。') : '等待房主按「開始對局」。') : ((owner && botsReady && emptyCount >= 3 ? '未齊人？可加入三位電腦玩家自己測試。' : '還差 ' + emptyCount + ' 位玩家入座。'))) + '</span></div>';
     html += '</div></div>';
     html += '<p class="room-fine" style="margin-top:12px">房號 <b>' + esc(v.code) + '</b>。所有玩家看到同一個牌桌；對局開始後不能改座位或規則。</p>';
     return html;
