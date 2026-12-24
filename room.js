@@ -24,7 +24,7 @@
 
   /* ------------------------------------------------------------- state */
   var LS_ID = 'riichi-room-client-id', LS_NAME = 'riichi-room-name', LS_API = 'riichi-room-api';
-  var DEFAULT_WORKER_API = 'https://riichi-review-room.supreme-cupboard.workers.dev';
+  var DEFAULT_WORKER_API = 'https://riichi-review-room.riichi-review-room-7gyz.workers.dev';
   var qs = new URLSearchParams(location.search);
   if (qs.get('api')) {
     try { localStorage.setItem(LS_API, qs.get('api').replace(/\/+$/, '')); } catch(e){}
