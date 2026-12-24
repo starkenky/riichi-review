@@ -262,7 +262,7 @@ python -m http.server 8080
 - `tests/table-engine.test.js`、`tests/bot-engine.test.js` — 對局狀態機及電腦玩家 Node 測試（`npm test`）
 - `package.json` — 啟動／測試／Cloudflare 部署指令（`npm run cf:deploy`）
 - `.gitignore` — 忽略 `.wrangler/`、`node_modules/` 等本機狀態
-- `sw.js`、`manifest.webmanifest`、`icon.svg` — 離線／安裝（快取 v7；`/api/*` 不會被離線快取）
+- `sw.js`、`manifest.webmanifest`、`icon.svg` — 離線／安裝（快取 v8；`/api/*` 不會被離線快取）
 - `README.md`
 
 ## 界線與下一步
@@ -280,4 +280,4 @@ python -m http.server 8080
 - 完整役種與符數的自動判定（番、符由使用者輸入；本 App 只按輸入結算）
 - 真正的全球放銃率模型
 
-本 App 已發佈在獨立的 `riichi-review` GitHub repository；它與原本的計分 App 仍是獨立 repo；線下自己的資料用 localStorage key `riichi-review-room-v1`。計分機匯入只是唯讀同網域的 `riichi-score-app-v1`（或讀取匯出的 JSON），不會改動計分機資料。Service Worker cache 版本為 `riichi-review-v7`。
+本 App 已發佈在獨立的 `riichi-review` GitHub repository；它與原本的計分 App 仍是獨立 repo；線下自己的資料用 localStorage key `riichi-review-room-v1`。計分機匯入只是唯讀同網域的 `riichi-score-app-v1`（或讀取匯出的 JSON），不會改動計分機資料。Service Worker cache 版本為 `riichi-review-v8`。
