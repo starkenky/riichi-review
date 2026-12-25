@@ -30,6 +30,32 @@
     tiles.forEach(function(t){ if (doraSet.has(t)) n++; });
     return n;
   }
+  /* 本地牌理模型嘅「打出每張牌機率」：按向聽、有效牌、寶牌同立直危險度
+   * 計分再 softmax 歸一化。呢個係可解釋嘅規則模型估算，唔係大數據訓練；
+   * 所有候選牌嘅百分比相加為 100%。 */
+  function discardProbabilities(candidates, riichiOpponents){
+    if (!candidates || !candidates.length) return [];
+    var TEMP = 3.2;
+    var scored = candidates.map(function(c){
+      var score = -12 * c.shanten + Math.log1p(c.ukeire) * 5.5 + Math.min(c.dora || 0, 6) * 0.35;
+      if (riichiOpponents) score -= (c.danger || 0) * 0.9;
+      return { c: c, score: score };
+    });
+    var max = Math.max.apply(null, scored.map(function(s){ return s.score; }));
+    var total = 0;
+    scored.forEach(function(s){ s.weight = Math.exp((s.score - max) / TEMP); total += s.weight; });
+    var list = scored.map(function(s){
+      return Object.assign({}, s.c, { probability: total ? s.weight / total * 100 : 0 });
+    });
+    var sum = 0;
+    list.forEach(function(c){ c.probability = Math.round(c.probability * 10) / 10; sum += c.probability; });
+    if (list.length){
+      var top = list.slice().sort(function(a, b){ return b.probability - a.probability; })[0];
+      top.probability = Math.round((top.probability + (100 - sum)) * 10) / 10;
+    }
+    list.sort(function(a, b){ return (b.probability - a.probability) || (a.tile - b.tile); });
+    return list;
+  }
   function nextDiscardAfter(events, fromIndex, player){
     for (var j = fromIndex + 1; j < events.length; j++){
       var e = events[j];
@@ -108,6 +134,9 @@
     var toneMap = { '最佳': 'good', '可接受': 'ok', '可改善': 'warn' };
     var tone = toneMap[a.verdict] || 'neutral';
     var actual = a.actualCandidate, best = a.best;
+    var probs = discardProbabilities(a.candidates, st.riichi.filter(Boolean).length);
+    var actualProb = 0;
+    probs.forEach(function(c){ if (actual && c.tile === actual.tile) actualProb = c.probability; });
     var why = a.why.slice();
     if (actual && actual.dora > 0) why.push('實際捨牌後自己手上仍有 ' + actual.dora + ' 張寶牌。');
     var priority = 0;
@@ -116,9 +145,10 @@
     }
     return Object.assign(base, {
       tone: tone, verdict: a.verdict, verdictText: a.verdictText,
-      facts: actual.shanten + ' 向聽 · 有效牌 ' + actual.ukeire + ' 張 · 危險度 ' + actual.dangerLabel,
+      facts: actual.shanten + ' 向聽 · 有效牌 ' + actual.ukeire + ' 張 · 危險度 ' + actual.dangerLabel + ' · 模型機率 ' + actualProb.toFixed(1) + '%',
       handBefore: a.handBefore, openMelds: open,
       actual: actual, best: best, safest: a.safest, candidates: a.candidates.slice(0, 6),
+      probabilities: probs, actualProbability: actualProb,
       shantenBefore: a.shantenBefore, why: why, priority: priority
     });
   }
@@ -189,6 +219,120 @@
     };
   }
 
+  function chiOptionTiles(handCounts, called){
+    var out = [];
+    if (called >= 27) return out;
+    var n = called % 9, suit = Math.floor(called / 9);
+    for (var s = Math.max(0, n - 2); s <= Math.min(n, 6); s++){
+      var three = [suit * 9 + s, suit * 9 + s + 1, suit * 9 + s + 2];
+      var need = three.filter(function(t){ return t !== called; });
+      if (handCounts[need[0]] > 0 && handCounts[need[1]] > 0) out.push(need);
+    }
+    return out;
+  }
+  function evaluatePotentialCall(beforeCounts, beforeOpen, visible, p, option){
+    var afterCounts = beforeCounts.slice();
+    option.ownTiles.forEach(function(t){ afterCounts[t]--; });
+    var afterOpen = beforeOpen + 1;
+    var afterSh, afterUk, afterTypes, bestDiscard = null;
+    if (option.call === 'kan'){
+      afterSh = E.shanten(afterCounts, afterOpen);
+      var u = E.ukeireFor(afterCounts, afterOpen, seenWithHand(afterCounts, visible));
+      afterUk = u.total; afterTypes = u.types;
+    } else {
+      var bestSh = 99, bestUk = -1, bestTypes = 0, bestTile = -1;
+      for (var t = 0; t < 34; t++){
+        if (!afterCounts[t]) continue;
+        var c = afterCounts.slice(); c[t]--;
+        var sh = E.shanten(c, afterOpen);
+        var uk = E.ukeireFor(c, afterOpen, seenWithHand(c, visible));
+        if (sh < bestSh || (sh === bestSh && (uk.total > bestUk || (uk.total === bestUk && (bestTile < 0 || t < bestTile))))){ 
+          bestSh = sh; bestUk = uk.total; bestTypes = uk.types; bestTile = t;
+        }
+      }
+      afterSh = bestSh; afterUk = bestUk; afterTypes = bestTypes; bestDiscard = bestTile >= 0 ? bestTile : null;
+    }
+    return {
+      call: option.call, label: option.label, ownTiles: option.ownTiles,
+      afterShanten: afterSh, afterUkeire: afterUk, afterUkeireTypes: afterTypes, bestDiscard: bestDiscard
+    };
+  }
+
+  /* 對每一張別家捨牌，看看其他玩家當時「有得碰／上／明槓但冇鳴」嘅決定。
+   * 只會喺實際事件中冇用呢張牌鳴牌嘅玩家度產生；如果佢真係鳴咗，就會由
+   * analyzeCall 分析該次鳴牌。呢度唔包榮和見逃。 */
+  function analyzePassOpportunities(hand, config, events, i, hi, label, names, tours){
+    var ev = events[i];
+    if (!ev || ev.type !== 'discard') return [];
+    var discarder = Number(ev.player), called = E.tileIndex(ev.tile);
+    var st = T.deriveHand(hand, config, i + 1);
+    if (!st.setupComplete || st.phase !== 'draw' || !st.lastDiscard) return [];
+    var actualCaller = -1;
+    for (var k = i + 1; k < events.length; k++){
+      var e = events[k];
+      if (e.type === 'call'){ actualCaller = Number(e.player); break; }
+      if (e.type === 'draw' || e.type === 'win' || e.type === 'drawEnd' || e.type === 'chombo' || e.type === 'riichi') break;
+    }
+    var out = [];
+    for (var p = 0; p < 4; p++){
+      if (p === discarder || st.riichi[p] || p === actualCaller) continue;
+      var counts = E.countsFromTiles(st.hands[p]);
+      var options = [];
+      if (counts[called] >= 2) options.push({ call: 'pon', label: '碰', ownTiles: [called, called] });
+      if (counts[called] >= 3) options.push({ call: 'kan', label: '明槓', ownTiles: [called, called, called] });
+      if (p === st.turn){
+        chiOptionTiles(counts, called).forEach(function(pair){
+          options.push({ call: 'chi', label: '上（吃）', ownTiles: pair });
+        });
+      }
+      if (!options.length) continue;
+      var open = st.melds[p].length;
+      var visible = visibleCounts(st);
+      var beforeUke = E.ukeireFor(counts, open, seenWithHand(counts, visible));
+      var beforeSh = E.shanten(counts, open);
+      var evaluated = options.map(function(o){ return evaluatePotentialCall(counts, open, visible, p, o); });
+      evaluated.sort(function(a, b){
+        return (a.afterShanten - b.afterShanten) || (b.afterUkeire - a.afterUkeire) || (a.label < b.label ? -1 : 1);
+      });
+      var best = evaluated[0];
+      var improves = best.afterShanten < beforeSh || (best.afterShanten === beforeSh && best.afterUkeire > beforeUke.total);
+      var labels = options.map(function(o){ return o.label; }).filter(function(x, idx, a){ return a.indexOf(x) === idx; }).join('／');
+      var verdict, tone, priority = 0;
+      if (improves){
+        verdict = '可考慮鳴牌'; tone = 'warn';
+        priority = 40 + (beforeSh - best.afterShanten) * 100 + Math.max(0, best.afterUkeire - beforeUke.total);
+      } else {
+        verdict = '唔鳴合理'; tone = 'good';
+      }
+      var why = [];
+      why.push(names[discarder] + ' 打出 ' + E.tileDisplay(called) + '：你手牌可以 ' + labels + '。');
+      why.push('實戰你冇鳴。');
+      why.push('唔鳴：' + beforeSh + ' 向聽、有效牌 ' + beforeUke.total + ' 張（' + beforeUke.types + ' 種）。');
+      if (best.call === 'kan'){
+        why.push('若明槓：' + best.afterShanten + ' 向聽、有效牌 ' + best.afterUkeire + ' 張（' + best.afterUkeireTypes + ' 種）；明槓後會補摸，實際新牌未知。');
+      } else {
+        why.push('若' + best.label + '：最佳捨牌' + (best.bestDiscard != null ? '打 ' + E.tileDisplay(best.bestDiscard) : '') + '，' + best.afterShanten + ' 向聽、有效牌 ' + best.afterUkeire + ' 張（' + best.afterUkeireTypes + ' 種）。');
+      }
+      if (improves) why.push('鳴牌後向聽／有效牌有改善，可以考慮；但要先確保鳴牌後有役，亦會失去門清同立直資格。');
+      else why.push('鳴牌後向聽／有效牌冇改善（甚至較差），所以唔鳴合理；只比較向聽及有效牌，未計役種、打點及場況。');
+      if (st.riichi.filter(Boolean).length) why.push('場上已有 ' + st.riichi.filter(Boolean).length + ' 家立直，鳴牌前要考慮防守風險。');
+      out.push({
+        type: 'pass', handIndex: hi, handLabel: label, eventIndex: i, player: p, playerName: names[p],
+        cycle: tours[i] || 0, calledTile: called, from: discarder, fromName: names[discarder] || '',
+        availableLabels: labels, options: evaluated,
+        bestOption: best, beforeShanten: beforeSh, beforeUkeire: beforeUke.total,
+        afterShanten: best.afterShanten, afterUkeire: best.afterUkeire,
+        beforeUkeireTypes: beforeUke.types, afterUkeireTypes: best.afterUkeireTypes,
+        riichiOpponents: st.riichi.filter(Boolean).length,
+        tone: tone, verdict: verdict,
+        verdictText: '唔鳴 ' + beforeSh + ' 向聽/' + beforeUke.total + ' 張；若鳴 ' + best.afterShanten + ' 向聽/' + best.afterUkeire + ' 張',
+        facts: '可' + labels + ' · 唔鳴 ' + beforeSh + ' 向聽/' + beforeUke.total + ' 張 → 若鳴 ' + best.afterShanten + ' 向聽/' + best.afterUkeire + ' 張',
+        why: why, priority: priority
+      });
+    }
+    return out;
+  }
+
   function analyzeRiichi(hand, config, events, i, hi, label, names, tours){
     var ev = events[i], p = Number(ev.player);
     var st = T.deriveHand(hand, config, i);
@@ -254,6 +398,7 @@
       total: 0,
       discard: { total: 0, best: 0, ok: 0, improve: 0, forced: 0 },
       call: { total: 0, good: 0, neutral: 0, warn: 0 },
+      pass: { total: 0, good: 0, neutral: 0, warn: 0 },
       riichi: { total: 0, good: 0, neutral: 0, warn: 0 }
     };
   }
@@ -270,6 +415,11 @@
         if (d.tone === 'good') s.call.good++;
         else if (d.tone === 'warn') s.call.warn++;
         else s.call.neutral++;
+      } else if (d.type === 'pass'){
+        s.total++; s.pass.total++;
+        if (d.tone === 'good') s.pass.good++;
+        else if (d.tone === 'warn') s.pass.warn++;
+        else s.pass.neutral++;
       } else if (d.type === 'riichi'){
         s.total++; s.riichi.total++;
         if (d.tone === 'good') s.riichi.good++;
@@ -278,10 +428,15 @@
       }
     });
   }
+  function summarize(decisions){
+    var s = blankSummary();
+    addToSummary(s, decisions || []);
+    return s;
+  }
 
   function analyzeMatch(match){
     var handsOut = [], totals = blankSummary();
-    if (!match || !Array.isArray(match.hands)) return { hands: [], totals: totals };
+    if (!match || !Array.isArray(match.hands)) return { hands: [], totals: totals, players: [] };
     match.hands.forEach(function(hand, hi){
       var ds = [];
       if (T.setupComplete(hand) && hand.events && hand.events.length){
@@ -289,7 +444,11 @@
         var names = match.names || [];
         events.forEach(function(ev, i){
           var d = null;
-          if (ev.type === 'discard') d = analyzeDiscard(hand, match.config, events, i, hi, hand.label, names, tours);
+          if (ev.type === 'discard'){
+            d = analyzeDiscard(hand, match.config, events, i, hi, hand.label, names, tours);
+            if (d) ds.push(d);
+            analyzePassOpportunities(hand, match.config, events, i, hi, hand.label, names, tours).forEach(function(pd){ ds.push(pd); });
+          }
           else if (ev.type === 'call') d = analyzeCall(hand, match.config, events, i, hi, hand.label, names, tours);
           else if (ev.type === 'riichi') d = analyzeRiichi(hand, match.config, events, i, hi, hand.label, names, tours);
           if (d) ds.push(d);
@@ -300,13 +459,21 @@
       addToSummary(totals, ds);
       handsOut.push({ handIndex: hi, label: hand.label, decisions: ds, summary: handSummary });
     });
-    return { hands: handsOut, totals: totals };
+    var allDecisions = handsOut.reduce(function(a, h){ return a.concat(h.decisions); }, []);
+    var playersOut = [];
+    for (var s = 0; s < 4; s++){
+      var pds = allDecisions.filter(function(d){ return d.player === s; });
+      playersOut.push({ seat: s, name: (match.names || [])[s] || ('玩家' + (s + 1)), summary: summarize(pds) });
+    }
+    return { hands: handsOut, totals: totals, players: playersOut };
   }
 
   var api = {
     visibleCounts: visibleCounts, riverIndices: riverIndices, tourMap: tourMap,
     buildReviewSteps: buildReviewSteps, analyzeMatch: analyzeMatch,
-    analyzeDiscard: analyzeDiscard, analyzeCall: analyzeCall, analyzeRiichi: analyzeRiichi
+    summarize: summarize, discardProbabilities: discardProbabilities,
+    analyzeDiscard: analyzeDiscard, analyzeCall: analyzeCall, analyzePassOpportunities: analyzePassOpportunities,
+    analyzeRiichi: analyzeRiichi
   };
   root.AnalysisEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

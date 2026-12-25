@@ -48,7 +48,11 @@ assert.strictEqual(r.hands.length, match.hands.length);
 assert(r.totals.total > 20, 'full match should expose many decisions');
 assert(r.totals.discard.total > 0 && r.totals.discard.forced > 0, 'both free and forced riichi discards counted');
 assert(r.totals.call.total > 0, 'pon/chi/kan decisions analysed');
+assert(r.totals.pass.total > 0, 'missed pon/chi opportunities analysed');
 assert(r.totals.riichi.total > 0, 'riichi decisions analysed');
+assert.strictEqual(r.players.length, 4, 'per-player summaries exist');
+assert.strictEqual(r.players.reduce((n, p) => n + p.summary.total, 0), r.totals.total, 'player summaries cover every decision');
+assert(r.players.every(p => p.name && p.summary.total > 0), 'every player has individual decisions');
 const all = r.hands.flatMap(h => h.decisions);
 for (const d of all) {
   assert(d.playerName, 'decision has player name');
@@ -57,8 +61,17 @@ for (const d of all) {
 }
 assert(all.some(d => d.type === 'discard' && d.handBefore && d.handBefore.length === 14), 'discard evidence has the 14-tile hand');
 assert(all.some(d => d.type === 'call' && d.beforeShanten != null && d.afterShanten != null), 'call analysis compares before/after');
+assert(all.some(d => d.type === 'pass' && d.calledTile != null && d.availableLabels && d.why.length), 'pass decision names the called tile and available call');
+assert(all.some(d => d.type === 'pass' && d.verdict === '可考慮鳴牌'), 'pass decision can flag a missed improving call');
 assert(all.some(d => d.type === 'riichi' && d.waitTotal >= 0 && d.waits), 'riichi analysis includes waits');
 assert(r.hands.some(h => h.decisions.some(d => d.type === 'riichi' && d.verdict === '立直合理')), 'tenpai riichi is evaluated');
+const ratedDiscards = all.filter(d => d.type === 'discard' && !d.forced);
+for (const d of ratedDiscards) {
+  assert(Array.isArray(d.probabilities) && d.probabilities.length === new Set(d.handBefore).size, 'probability for every distinct discard option');
+  const sum = d.probabilities.reduce((n, c) => n + c.probability, 0);
+  assert(Math.abs(sum - 100) < 0.11, 'discard probabilities sum to 100%: ' + sum);
+  assert(d.probabilities.some(c => c.tile === d.actualTile && Math.abs(c.probability - d.actualProbability) < 0.001), 'actual discard has its model probability');
+}
 
 // On the long hand with calls, every complete-tour step must end on the
 // discard that makes all four seats' rivers present for that tour.

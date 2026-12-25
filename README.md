@@ -114,7 +114,7 @@ https://starkenky.github.io/riichi-review/room.html?api=https%3A%2F%2Friichi-rev
 - 左上是本局（例如 東1局）、本場、供託；右上是經指示牌換算後的本局寶牌、槓寶牌、裡寶牌（非立直和牌不顯示裡寶牌）。
 - 四家由東→南→西→北由上至下。每個座位左邊是玩家名稱及牌河；右邊是當時手牌、副露與逐次「摸／打」紀錄，並顯示當時的分數。
 - **巡數由莊家決定**：一巡由莊家嘅捨牌開始，要四家按次序各捨一次牌（中途有鳴牌都唔會將額外捨牌另計一巡）先算「完整一巡」。只有完整巡、配牌同終局先會出現喺「第幾巡」選擇器；兩側箭嘴可逐個完整巡前後。
-- 整場對局結束後，賽後牌譜最上方有「**全場 AI 檢討**」：按「開始 AI 分析」會逐局分析全場每一次**捨牌**、**碰／上／明槓**及**立直**決定（本機規則引擎，見下面「分析是甚麼東東」）。
+- 整場對局結束後，賽後牌譜最上方有「**每位玩家 · AI 檢討**」：按「開始 AI 分析」後可用**玩家分頁**單獨睇每位玩家，亦可用全場；決策類型可篩選**捨牌／副露／可鳴冇鳴／立直**。每次捨牌會列出當時所有可打牌嘅向聽、有效牌、危險度同**模型機率百分比（合計 100%）**；亦會睇別家捨牌時自己「有得碰／上但冇鳴」嘅決定（唔計見逃榮和）。
 - 所有麻將牌以 `tiles/*.svg` 實際向量牌面顯示（FluffyStuff/riichi-mahjong-tiles，CC0，牌面及 `LICENSE.md` 已內附）；按文字「1萬」不再作為牌圖。
 
 ### 連線 API／安全性
@@ -138,7 +138,7 @@ python -m http.server 8080
 
 ## 分析是甚麼東東
 
-這裡的「AI」（離線復盤及四人連線嘅賽後 AI 檢討）是**本地規則引擎**，不是大型語言模型或大數據訓練模型，沒有上傳／外部呼叫。
+這裡的「AI」（離線復盤及四人連線嘅賽後 AI 檢討）是**本地規則引擎**，不是大型語言模型或大數據訓練模型，沒有上傳／外部呼叫。現時亦**未接入網上公開牌譜大數據**；「打出每張牌機率」是本機模型按向聽、有效牌、危險度及寶牌計算再 softmax 歸一化嘅估算，唔係用公開牌譜訓練出嚟嘅統計。要使用公開牌譜訓練，需要合法可用的資料集／API、標註方式及訓練資源；亦要留意各網站條款、授權及私隱，唔可以任意抓取「所有」牌譜。
 
 ### 資訊集原則
 
@@ -170,7 +170,7 @@ python -m http.server 8080
 
 ### 鳴牌
 
-比較鳴牌前後（副露數量已計入）的向聽及有效牌；也有提醒副露會失去門清與立直可能。四人連線嘅賽後 AI 檢討會對每一次碰／上／明槓，用鳴牌前手牌同「鳴牌後最佳捨牌」比較，並提醒要確保役種。這不代表完整役種判斷：目前沒有完整役種／符／點數引擎。
+比較鳴牌前後（副露數量已計入）的向聽及有效牌；也有提醒副露會失去門清與立直可能。四人連線嘅賽後 AI 檢討會對每一次碰／上／明槓，用鳴牌前手牌同「鳴牌後最佳捨牌」比較，並提醒要確保役種。亦會檢查每一次「別家捨牌時自家有得碰／上（或明槓）但冇鳴」嘅機會：如果鳴牌改善向聽／有效牌就標「可考慮鳴牌」，否則標「唔鳴合理」。這不代表完整役種判斷：目前沒有完整役種／符／點數引擎。
 
 ### 立直
 
@@ -262,13 +262,13 @@ python -m http.server 8080
 - `room.html`、`room.css`、`room.js` — 四人連線大廳、即時摸打、賽後完整牌譜
 - `table-engine.js` — 四人對局狀態機（輪次驗證、鳴牌、立直、槓、和了結算、莊家／本場／供託、事件重播）
 - `bot-engine.js` — 三位電腦玩家（測試）：聽牌配牌、摸切、立直、成和、基本鳴牌
-- `analysis-engine.js` — 賽後 AI 檢討：莊家完整巡分組、捨牌／鳴牌／立直評估
+- `analysis-engine.js` — 賽後 AI 檢討：莊家完整巡分組、每位玩家決策、可鳴冇鳴機會、捨牌機率及立直評估
 - `server.js` — 零第三方依賴 Node HTTP API + 靜態檔案伺服器（`node server.js`）
 - `cloudflare/worker.js`、`wrangler.toml` — Cloudflare Workers + Durable Objects 版（WebSocket 推送、DO storage 持久化）
 - `tests/table-engine.test.js`、`tests/bot-engine.test.js`、`tests/analysis-engine.test.js` — 狀態機、電腦玩家及 AI 檢討 Node 測試（`npm test`）
 - `package.json` — 啟動／測試／Cloudflare 部署指令（`npm run cf:deploy`）
 - `.gitignore` — 忽略 `.wrangler/`、`node_modules/` 等本機狀態
-- `sw.js`、`manifest.webmanifest`、`icon.svg` — 離線／安裝（快取 v9；`/api/*` 不會被離線快取）
+- `sw.js`、`manifest.webmanifest`、`icon.svg` — 離線／安裝（快取 v10；`/api/*` 不會被離線快取）
 - `README.md`
 
 ## 界線與下一步
@@ -286,4 +286,4 @@ python -m http.server 8080
 - 完整役種與符數的自動判定（番、符由使用者輸入；本 App 只按輸入結算）
 - 真正的全球放銃率模型
 
-本 App 已發佈在獨立的 `riichi-review` GitHub repository；它與原本的計分 App 仍是獨立 repo；線下自己的資料用 localStorage key `riichi-review-room-v1`。計分機匯入只是唯讀同網域的 `riichi-score-app-v1`（或讀取匯出的 JSON），不會改動計分機資料。Service Worker cache 版本為 `riichi-review-v9`。
+本 App 已發佈在獨立的 `riichi-review` GitHub repository；它與原本的計分 App 仍是獨立 repo；線下自己的資料用 localStorage key `riichi-review-room-v1`。計分機匯入只是唯讀同網域的 `riichi-score-app-v1`（或讀取匯出的 JSON），不會改動計分機資料。Service Worker cache 版本為 `riichi-review-v10`。
