@@ -48,7 +48,7 @@
   var S = {
     view: null, code: null, busy: false, lastHash: '', pollTimer: null, pollBusy: false,
     review: null, toastTimer: null, modalSeq: 0, ws: null, wsRetry: null,
-    botTimer: null, botBusy: false
+    botTimer: null, botBusy: false, ai: null, aiFilter: 'all'
   };
   var modalCancel = null;
 
@@ -827,15 +827,153 @@
     return hand.result.type === 'win' ? '和了' : (hand.result.type === 'chombo' ? '錯和' : '流局');
   }
   function buildReviewSteps(hand){
-    var steps = [{ label: '配牌', upto: 0 }], n = 0;
-    var events = hand.events || [];
-    events.forEach(function(ev, idx){
-      if (ev.type === 'discard'){ n++; steps.push({ label: '第 ' + n + ' 巡', upto: idx + 1 }); }
-    });
-    if (events.length && steps[steps.length - 1].upto !== events.length){
-      steps.push({ label: hand.result ? (hand.result.type === 'win' ? '和了' : (hand.result.type === 'chombo' ? '錯和' : '流局')) : '最新', upto: events.length });
+    return AnalysisEngine.buildReviewSteps(hand);
+  }
+  function aiKeyFor(v){
+    var M = v.match || {};
+    return v.code + '|' + (M.hands ? M.hands.length : 0) + '|' + (M.endedAt || 0);
+  }
+  function ensureAiState(v){
+    var key = aiKeyFor(v);
+    if (!S.ai || S.ai.key !== key){
+      S.ai = { key: key, data: null, loading: false, error: null };
+      S.aiFilter = 'all';
     }
-    return steps;
+  }
+  function aiTileHtml(tileIdx){
+    if (tileIdx == null) return '';
+    try { return MT.html(E.tileText(tileIdx), ''); } catch(e){ return ''; }
+  }
+  function aiDecisionTitle(d){
+    if (d.type === 'discard') return esc(d.playerName) + ' 打 ' + aiTileHtml(d.actualTile);
+    if (d.type === 'call') return esc(d.playerName) + ' ' + esc(d.callLabel) + ' ' + aiTileHtml(d.calledTile);
+    return esc(d.playerName) + ' 宣告立直';
+  }
+  function runAiAnalysis(){
+    var v = S.view;
+    if (!v || v.status !== 'ended' || !v.match || !v.match.ended) return;
+    ensureAiState(v);
+    if (S.ai.loading || S.ai.data) return;
+    var key = S.ai.key, match = v.match;
+    S.ai.loading = true; S.ai.error = null;
+    rerenderReview();
+    setTimeout(function(){
+      if (!S.ai || S.ai.key !== key) return;
+      try { S.ai.data = AnalysisEngine.analyzeMatch(match); }
+      catch(e){ S.ai.error = e.message || String(e); if (window.console && console.error) console.error(e); }
+      S.ai.loading = false;
+      rerenderReview();
+    }, 30);
+  }
+  function aiOverviewText(t){
+    if (!t.total) return '呢場牌譜冇可以分析嘅決策。';
+    var out = [];
+    if (t.discard.total) out.push('捨牌 ' + t.discard.total + ' 次：最佳 ' + t.discard.best + '、可接受 ' + t.discard.ok + '、可改善 ' + t.discard.improve + '。');
+    if (t.discard.forced) out.push('另有 ' + t.discard.forced + ' 次立直後摸切（固定動作，不評分）。');
+    if (t.call.total) out.push('鳴牌 ' + t.call.total + ' 次：有助效率 ' + t.call.good + '、需要權衡 ' + t.call.neutral + '、可能倒退 ' + t.call.warn + '。');
+    if (t.riichi.total) out.push('立直 ' + t.riichi.total + ' 次：合理／可接受 ' + t.riichi.good + '、待牌偏少 ' + t.riichi.neutral + '、未聽牌／無待牌 ' + t.riichi.warn + '。');
+    return out.join(' ');
+  }
+  function aiDeltaText(d){
+    return d.verdictText || '';
+  }
+  function renderAiDecision(d){
+    var title = aiDecisionTitle(d);
+    var body = '';
+    if (d.type === 'discard'){
+      if (d.handBefore && d.handBefore.length){
+        body += '<div class="ai-hand-line"><span class="rr-label">當時手牌</span><span class="ai-tiles">' + d.handBefore.map(aiTileHtml).join('') + '</span></div>';
+      }
+      if (d.actual){
+        body += '<div class="ai-compare">'
+          + '<div class="ai-compare-box"><span>實際</span><b>' + aiTileHtml(d.actual.tile) + ' ' + d.actual.shanten + ' 向聽 · 有效牌 ' + d.actual.ukeire + ' 張</b><small>危險度：' + esc(d.actual.dangerLabel) + ' · 寶牌 ' + d.actual.dora + '</small></div>'
+          + '<div class="ai-compare-box ai-good"><span>效率首選</span><b>' + aiTileHtml(d.best.tile) + ' ' + d.best.shanten + ' 向聽 · 有效牌 ' + d.best.ukeire + ' 張</b><small>危險度：' + esc(d.best.dangerLabel) + '</small></div>';
+        if (d.safest && d.safest.tile !== d.best.tile){
+          body += '<div class="ai-compare-box"><span>安全首選</span><b>' + aiTileHtml(d.safest.tile) + ' ' + d.safest.shanten + ' 向聽 · 有效牌 ' + d.safest.ukeire + ' 張</b><small>危險度：' + esc(d.safest.dangerLabel) + '</small></div>';
+        }
+        body += '</div>';
+        if (d.candidates && d.candidates.length){
+          body += '<div class="ai-cands"><span class="rr-label">候選前列</span>'
+            + d.candidates.map(function(c){
+              var tag = '';
+              if (c.tile === d.actual.tile) tag = '<span class="tag you">實際</span>';
+              else if (c.tile === d.best.tile) tag = '<span class="tag win">效率首選</span>';
+              else if (d.safest && c.tile === d.safest.tile) tag = '<span class="tag">安全首選</span>';
+              return '<span class="ai-cand"><b>' + aiTileHtml(c.tile) + '</b> ' + c.shanten + ' 向聽 · ' + c.ukeire + ' 張 · 危險 ' + esc(c.dangerLabel) + ' ' + tag + '</span>';
+            }).join('') + '</div>';
+        }
+      }
+      body += '<ul class="ai-why">' + (d.why || []).map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+    } else if (d.type === 'call'){
+      body += '<div class="ai-hand-line"><span class="rr-label">鳴牌</span><span class="ai-tiles">' + aiTileHtml(d.calledTile) + ' ← ' + (d.ownTiles || []).map(aiTileHtml).join('') + '</span><span class="room-fine">' + esc(d.fromName || '') + ' 打出</span></div>';
+      body += '<div class="ai-compare">'
+        + '<div class="ai-compare-box"><span>鳴牌前</span><b>' + d.beforeShanten + ' 向聽 · 有效牌 ' + d.beforeUkeire + ' 張</b><small>' + d.beforeUkeireTypes + ' 種</small></div>'
+        + '<div class="ai-compare-box' + (d.tone === 'good' ? ' ai-good' : '') + '"><span>鳴牌後（最佳捨牌）</span><b>' + d.afterShanten + ' 向聽 · 有效牌 ' + d.afterUkeire + ' 張</b><small>' + (d.afterUkeireTypes == null ? '' : d.afterUkeireTypes + ' 種') + '</small></div>'
+        + '</div>';
+      body += '<ul class="ai-why">' + (d.why || []).map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+    } else if (d.type === 'riichi'){
+      body += '<div class="ai-hand-line"><span class="rr-label">立直後打</span><span class="ai-tiles">' + aiTileHtml(d.afterDiscard) + '</span>'
+        + (d.waits && d.waits.length ? '<span class="room-fine">待牌：</span><span class="ai-tiles">' + d.waits.map(function(w){ return '<span class="ai-wait">' + aiTileHtml(w.tile) + '<small>×' + w.remaining + '</small></span>'; }).join('') + '</span>' : '')
+        + '</div>';
+      body += '<ul class="ai-why">' + (d.why || []).map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+    }
+    return '<details class="ai-decision ai-tone-' + esc(d.tone || 'neutral') + '"><summary>'
+      + '<span class="ai-badge ai-badge-' + esc(d.tone || 'neutral') + '">' + esc(d.verdict) + '</span>'
+      + '<span class="ai-dec-title">' + title + '</span>'
+      + '<span class="ai-dec-facts">' + esc(d.facts || '') + '</span>'
+      + (d.verdictText && d.type !== 'discard' ? '<span class="ai-dec-sub">' + esc(d.verdictText) + '</span>' : '')
+      + '</summary><div class="ai-dec-body">' + body + '</div></details>';
+  }
+  function aiReviewHtml(v){
+    ensureAiState(v);
+    var ai = S.ai;
+    var html = '<section class="ai-review" id="aiReview"><div class="ai-review-head"><div><span class="eyebrow">AI REVIEW</span><h2>全場 AI 檢討</h2>'
+      + '<p class="room-fine">對局完結後先出現：檢視全場每一次捨牌、碰／上／明槓及立直決定。</p></div></div>';
+    if (ai.loading){
+      return html + '<div class="ai-loading">AI 正在分析全場牌譜…</div></section>';
+    }
+    if (ai.error){
+      return html + '<div class="ai-error">AI 分析失敗：' + esc(ai.error) + ' <button class="room-btn small" id="btnRunAi" type="button">再試一次</button></div></section>';
+    }
+    if (!ai.data){
+      return html + '<button class="room-btn primary" id="btnRunAi" type="button">開始 AI 分析</button>'
+        + '<p class="room-fine ai-note">用本地牌理引擎分析整場牌譜：向聽、有效牌、危險度、立直代價。無需上傳，唔會呼叫外部 AI 服務。</p></section>';
+    }
+    var data = ai.data, t = data.totals;
+    html += '<p class="ai-overview">' + esc(aiOverviewText(t)) + '</p>';
+    html += '<div class="ai-stats">'
+      + '<div class="ai-stat"><b>' + t.discard.total + '</b><span>捨牌</span><small>最佳 ' + t.discard.best + ' · 可接受 ' + t.discard.ok + ' · 可改善 ' + t.discard.improve + '</small></div>'
+      + '<div class="ai-stat"><b>' + t.call.total + '</b><span>鳴牌</span><small>有助 ' + t.call.good + ' · 需權衡 ' + t.call.neutral + ' · 倒退 ' + t.call.warn + '</small></div>'
+      + '<div class="ai-stat"><b>' + t.riichi.total + '</b><span>立直</span><small>合理 ' + t.riichi.good + ' · 待牌少 ' + t.riichi.neutral + ' · 有問題 ' + t.riichi.warn + '</small></div>'
+      + '</div>';
+
+    var warns = [];
+    data.hands.forEach(function(h){ h.decisions.forEach(function(d){ if (d.tone === 'warn' || (d.tone === 'neutral' && d.priority > 0)) warns.push(d); }); });
+    warns.sort(function(a, b){ return (b.priority || 0) - (a.priority || 0); });
+    if (warns.length){
+      html += '<div class="ai-focus"><h3>優先留意</h3><ul>'
+        + warns.slice(0, 5).map(function(d){
+          return '<li><b>' + esc(d.handLabel) + '</b> · ' + aiDecisionTitle(d) + ' <span class="ai-badge ai-badge-' + esc(d.tone) + '">' + esc(d.verdict) + '</span></li>';
+        }).join('') + '</ul></div>';
+    }
+
+    var filters = [['all', '全部'], ['discard', '捨牌'], ['call', '碰／上'], ['riichi', '立直']];
+    html += '<div class="ai-filters">' + filters.map(function(f){
+      var count = f[0] === 'all' ? t.total : (f[0] === 'call' ? t.call.total : (f[0] === 'riichi' ? t.riichi.total : t.discard.total));
+      return '<button type="button" class="ai-filter' + (S.aiFilter === f[0] ? ' active' : '') + '" data-ai-filter="' + f[0] + '">' + f[1] + ' <small>' + count + '</small></button>';
+    }).join('') + '</div>';
+
+    var shown = 0;
+    data.hands.forEach(function(h){
+      var list = h.decisions.filter(function(d){ return S.aiFilter === 'all' || d.type === S.aiFilter; });
+      if (!list.length) return;
+      shown += list.length;
+      var open = h.handIndex === S.review.handIndex || S.aiFilter !== 'all' ? ' open' : '';
+      html += '<details class="ai-hand"' + open + '><summary><b>' + esc(h.label) + '</b> <span class="room-fine">' + list.length + ' 個決策</span></summary><div class="ai-decisions">' + list.map(renderAiDecision).join('') + '</div></details>';
+    });
+    if (!shown) html += '<div class="rev-empty">呢個篩選冇可分析嘅決策。</div>';
+    html += '<p class="room-fine ai-note">本機牌理 AI：只使用當時玩家可見嘅資料；「最佳／可改善」係資訊集下嘅啟發式評估，唔知玩家當時諗法，亦唔代表實際結果優劣。未包含完整役種、符數及點數期望值。</p></section>';
+    return html;
   }
   function ensureReviewState(v){
     var M = v.match;
@@ -866,6 +1004,8 @@
       + '<div class="rev-meta"><span class="meta-chip">本場 ' + hand.honba + '</span><span class="meta-chip">供託 ' + hand.kyoutaku + '</span><span class="meta-chip">莊 ' + esc(M.names[hand.dealer]) + '</span></div></div>'
       + (doraHtml ? '<div class="rev-dora">' + doraHtml + '</div>' : '') + '</div>';
 
+    html += aiReviewHtml(v);
+
     var tabs = M.hands.map(function(h, i){
       return '<button type="button" class="rev-hand-tab' + (i === hi ? ' active' : '') + '" data-rev-hand="' + i + '">' + esc(h.label) + '<small>' + esc(handResultLabel(h)) + '</small></button>';
     }).join('');
@@ -874,7 +1014,7 @@
       + '<div class="rev-turnbar"><button type="button" class="arrow" id="revPrevStep"' + (S.review.stepIndex <= 0 ? ' disabled' : '') + ' aria-label="上一巡">‹</button>'
       + '<label class="turn-pick">第幾巡 <select id="revTurnSelect" aria-label="選擇第幾巡">' + opts + '</select></label>'
       + '<button type="button" class="arrow" id="revNextStep"' + (S.review.stepIndex >= steps.length - 1 ? ' disabled' : '') + ' aria-label="下一巡">›</button>'
-      + '<span class="turn-hint">以一捨牌為一巡；「配牌」為開局</span>'
+      + '<span class="turn-hint">一巡＝莊家先捨，四家各捨一次；「配牌」為開局</span>'
       + '<span class="hand-pos">第 ' + (hi + 1) + ' / ' + M.hands.length + ' 局</span></div></div>';
 
     if (st.result){
@@ -934,6 +1074,9 @@
   }
   function handleReviewClick(e){
     if (!S.review || !S.view || !S.view.match) return;
+    if (e.target.closest('#btnRunAi')){ runAiAnalysis(); return; }
+    var af = e.target.closest('[data-ai-filter]');
+    if (af){ S.aiFilter = af.dataset.aiFilter || 'all'; rerenderReview(); return; }
     var hb = e.target.closest('[data-rev-hand]');
     if (hb){ S.review.handIndex = Number(hb.dataset.revHand); S.review.stepIndex = null; rerenderReview(); return; }
     if (e.target.closest('#revPrevStep')){ if (S.review.stepIndex > 0){ S.review.stepIndex--; rerenderReview(); } return; }
